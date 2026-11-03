@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src {{CSP_SOURCE}}; script-src 'nonce-{{NONCE}}'; font-src {{CSP_SOURCE}};">
+  <link rel="stylesheet" href="{{CSS_URI}}">
+  <title>HPM SDK Explorer</title>
+</head>
+<body>
+  <main id="app" aria-busy="true">
+    <header class="masthead">
+      <div class="brand"><span class="brand-icon" aria-hidden="true">H</span><div><span class="eyebrow">WORKSPACE / HPMICRO</span><h1>SDK Explorer<span class="version">{{VERSION}}</span></h1></div></div>
+      <div class="header-actions"><button class="icon-button language-button" data-command="selectLanguage" title="界面语言" aria-label="界面语言">EN/中</button><button class="icon-button" data-command="environment" title="配置 SDK 环境" aria-label="配置 SDK 环境">⚙</button><button class="icon-button" data-command="refresh" title="刷新示例与板卡" aria-label="刷新">↻</button><button class="icon-button" data-command="open" title="展开为面板" aria-label="展开为面板">↗</button></div>
+    </header>
+    <button id="workspace" class="workspace-button" data-command="selectWorkspace" title="选择 SDK 工作区"><span class="status-dot"></span><span id="workspace-name">正在读取工作区…</span><span class="chevron">⌄</span></button>
+    <div id="empty-workspace" class="empty-workspace" hidden><h2>打开一个 HPM SDK</h2><p>在 VS Code 中打开 SDK 根目录，即可浏览示例和选择构建配置。</p><button class="secondary" data-command="selectWorkspace">选择工作区</button> <button class="secondary" data-command="environment">配置 SDK 环境</button></div>
+    <div id="content" class="layout">
+      <section class="configuration" aria-labelledby="configuration-title">
+        <div class="section-heading"><h2 id="configuration-title">当前配置</h2><span id="selection-state" class="pill">待选择</span></div>
+        <div class="selected-sample"><span class="field-caption">示例工程</span><button id="selected-sample" class="sample-selector" data-command="selectSample"><span id="sample-name">选择一个示例</span><span aria-hidden="true">⌕</span></button><span id="sample-path" class="path-text">从下方列表开始</span></div>
+        <div class="fields">
+          <div class="field"><label>开发板 <span>BOARD</span></label><button class="select-button" id="board" data-command="selectBoard"><span id="board-name">选择开发板</span><span class="chevron">⌄</span></button><span id="board-soc" class="field-hint">自动发现 SDK 与自定义板卡</span></div>
+          <div class="field"><label for="memory">运行模式 <span>HPM_BUILD_TYPE</span></label><select id="memory" aria-label="运行模式"><option value="">正在加载…</option></select><span id="memory-hint" class="field-hint">选择固件运行与链接方式</span></div>
+        </div>
+        <div class="build-type-row"><span class="field-caption">编译配置</span><div class="segmented" aria-label="编译配置"><button id="debug" data-build-type="Debug" aria-pressed="true">Debug</button><button id="release" data-build-type="Release" aria-pressed="false">Release</button></div></div>
+        <div class="toolchain-row"><span class="toolchain-dot" id="toolchain-dot"></span><span id="toolchain-name">读取工具链…</span><button class="text-button" data-command="selectToolchain">更换</button></div>
+        <div class="actions"><button class="primary" id="build" data-command="build"><span aria-hidden="true">▷</span> 配置并编译</button><div class="secondary-actions"><button class="secondary" id="apply" data-command="apply">应用选择</button><button class="secondary" id="configure" data-command="configure">仅配置</button></div></div>
+        <div id="notice" class="notice" role="status" aria-live="polite">选择参数后，点击“应用选择”同步到 CMake Tools。</div>
+        <details class="output-details"><summary>构建目录与工具</summary><code id="output-path">选择示例后显示</code><div class="detail-links"><button class="text-button" data-command="openReadme">示例说明 ↗</button><button class="text-button" data-command="revealSample">定位源码 ↗</button></div><p class="explanation">统一使用 SDK 根目录下的 build。切换配置时自动删除旧构建产物，再重新配置。</p><button class="text-button muted" data-command="restoreSettings">恢复接管前的 CMake 设置</button></details>
+      </section>
+      <section class="browser" aria-labelledby="browser-title">
+        <div class="section-heading"><h2 id="browser-title">示例库 <span id="catalog-count" class="count">—</span></h2><button class="text-button" data-command="selectSample">快速选择 ↗</button></div>
+        <div class="search-box"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="搜索示例、路径、关键词…" aria-label="搜索示例" autocomplete="off"><kbd>/</kbd></div>
+        <div class="compatibility-filter"><span id="board-filter-summary">按当前板卡筛选</span><label><input id="show-unsupported" type="checkbox">显示不支持的示例</label></div>
+        <p id="compatibility-warning" class="compatibility-warning" hidden></p>
+        <div class="filter-row"><div class="tabs" role="tablist" aria-label="示例范围"><button class="tab active" data-tab="all" role="tab" aria-selected="true">全部</button><button class="tab" data-tab="favorites" role="tab" aria-selected="false">收藏</button><button class="tab" data-tab="recent" role="tab" aria-selected="false">最近</button></div><select id="category" aria-label="示例分类"><option value="">所有分类</option></select></div>
+        <div id="sample-list" class="sample-list" aria-label="示例列表"></div>
+        <p id="no-results" class="no-results" hidden>没有找到匹配的示例。试试其他关键词，或右键示例目录设为当前示例。</p>
+        <button id="show-more" class="show-more" hidden>显示更多示例</button>
+        <footer class="catalog-footer"><span id="result-count">正在扫描示例…</span><span>点击选择 · ☆ 收藏</span></footer>
+      </section>
+    </div>
+    <footer class="app-footer"><span><span class="tiny-dot"></span> CMake Tools 驱动构建</span><span id="operation-state">就绪</span></footer>
+  </main>
+  <script nonce="{{NONCE}}" src="{{SCRIPT_URI}}"></script>
+</body>
+</html>

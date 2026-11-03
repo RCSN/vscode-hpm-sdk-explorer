@@ -1,0 +1,20 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "预览 HPM SDK Explorer",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": ["--extensionDevelopmentPath=${workspaceFolder}", "${input:hpmSdkRoot}"],
+      "outFiles": ["${workspaceFolder}/src/**/*.js"]
+    }
+  ],
+  "inputs": [
+    {
+      "id": "hpmSdkRoot",
+      "type": "promptString",
+      "description": "选择用于预览插件的 HPM SDK 根目录",
+      "default": ""
+    }
+  ]
+}

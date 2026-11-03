@@ -1,0 +1,53 @@
+'use strict';
+
+const { t } = require('./i18n');
+
+const DEFINITIONS = [
+  { key: 'sample', priority: 16, command: 'hpmExplorer.selectSample', name: "HPM SDK：选择示例" },
+  { key: 'board', priority: 15, command: 'hpmExplorer.selectBoard', name: "HPM SDK：选择开发板" },
+  { key: 'memory', priority: 14, command: 'hpmExplorer.selectMemory', name: "HPM SDK：选择运行模式" },
+  { key: 'buildType', priority: 13, command: 'hpmExplorer.selectBuildType', name: "HPM SDK：选择编译配置" },
+  { key: 'debugProbe', priority: 12, command: 'hpmExplorer.selectDebugProbe', name: "HPM SDK：选择调试接口" },
+  { key: 'debugConfiguration', priority: 11, command: 'hpmExplorer.debugConfiguration', name: "HPM SDK：调试配置" },
+  { key: 'environment', priority: 10, command: 'hpmExplorer.environment', name: "HPM_SDK环境配置" }
+];
+
+function statusLabels(state) {
+  const sample = state.samples.find(item => item.id === state.selection.sampleId);
+  const compatibility = sample?.compatibility;
+  const detail = compatibility?.status === 'unsupported' ? t("\n当前板卡不支持：{0}", compatibility.reason) : '';
+  const labels = {
+    sample: { text: `$(file-code) ${sample?.statusLabel || sample?.name || t("选择示例")}`, tooltip: t("{0}\n\n点击选择当前板卡可用的示例{1}", sample ? t("当前示例：{0}\n\n{1}", sample.displayName || sample.name, sample.relativePath) : t("选择示例"), detail) },
+    board: { text: `$(circuit-board) ${state.selection.board || t("选择板卡")}`, tooltip: t("点击选择开发板") },
+    memory: { text: `$(package) ${state.selection.memory || t("运行模式")}`, tooltip: t("点击选择 HPM_BUILD_TYPE（运行与链接模式）") },
+    buildType: { text: `$(settings-gear) ${state.selection.buildType || 'Debug / Release'}`, tooltip: t("点击选择 CMAKE_BUILD_TYPE（Debug / Release）") },
+    debugProbe: { text: `$(plug) ${state.debug?.label || t("选择调试接口")}`, tooltip: state.debug?.summary || t("选择调试接口；从运行和调试启动") },
+    debugConfiguration: { text: t("$(settings-gear) 调试配置"), tooltip: state.debug?.error ? t("调试配置：{0}", state.debug.error) : t("编辑调试接口与自动板卡配置") },
+    environment: { text: t("{0} HPM_SDK环境配置", state.environment?.status === 'missing' || state.environment?.status === 'unconfigured' ? '$(warning)' : '$(tools)'), tooltip: state.environment?.status === 'ready' ? t("SDK 环境已就绪，点击查看配置") : Object.values(state.environment?.errors || {}).map(value => t(value)).join('\n') || t("打开 SDK、工具链和构建工具的环境配置") }
+  };
+  return labels;
+}
+
+function createStatusBar(vscode, context) {
+  const items = DEFINITIONS.map(definition => {
+    const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, definition.priority);
+    item.name = t(definition.name);
+    item.command = definition.command;
+    context.subscriptions.push(item);
+    return { item, key: definition.key, name: definition.name };
+  });
+  return {
+    snapshot() { return items.map(({ item, key }) => ({ key, text: item.text, tooltip: item.tooltip, name: item.name, command: item.command })); },
+    update(state) {
+      const labels = statusLabels(state);
+      for (const { item, key, name } of items) {
+        item.name = t(name);
+        item.text = labels[key].text;
+        item.tooltip = labels[key].tooltip;
+        if (state.workspace || (key === 'environment' && state.workspaceAvailable)) item.show(); else item.hide();
+      }
+    }
+  };
+}
+
+module.exports = { DEFINITIONS, statusLabels, createStatusBar };

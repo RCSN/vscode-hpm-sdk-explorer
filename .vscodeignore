@@ -1,0 +1,10 @@
+# Runtime and Marketplace documents only. Keep local test profiles and fixtures out.
+**/*
+!package.json
+!package.nls*.json
+!README.md
+!README.en.md
+!CHANGELOG.md
+!LICENSE
+!src/**
+!media/**

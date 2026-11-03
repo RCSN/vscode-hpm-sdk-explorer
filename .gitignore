@@ -1,0 +1,16 @@
+dist/
+.preview/
+.test-profile/
+.test-extensions/
+.test-workspace/
+.test-other-workspace/
+.test-multi.code-workspace
+!.vscode/
+!.vscode/launch.json
+
+.test-artifacts/
+.debug-profile/
+.debug-workspace/
+.debug-other-workspace/
+.debug-multi.code-workspace
+.local/

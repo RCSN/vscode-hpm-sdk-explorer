@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src {{CSP_SOURCE}}; script-src 'nonce-{{NONCE}}';">
+<link rel="stylesheet" href="{{CSS_URI}}"><title>HPM SDK 调试配置</title>
+</head>
+<body><main>
+<header><div><span class="eyebrow">HPM SDK EXPLORER / DEBUG</span><h1>调试配置</h1><p id="board">配置探针、目标芯片与调试文件。</p></div><div><button id="reload" type="button" class="secondary">重新载入</button></div></header>
+<div class="profiles"><label for="probe">调试接口</label><select id="probe"></select><button id="new" type="button" class="secondary">新增自定义接口</button></div>
+<section class="target-summary"><div class="grid"><div><span class="hint">板卡 / SoC</span><p id="target-board"></p></div><div><span class="hint">芯片型号</span><p id="target-device"></p></div></div><code id="target-files"></code></section>
+<label class="follow"><input type="checkbox" id="followBoard" checked>自动跟随板卡和工具链：芯片、SoC/板卡脚本、SVD、ELF 和 GDB</label>
+<p class="hint">切换接口只保存配置。请在左侧“运行和调试”选择 <strong id="launch-name">当前接口的启动项</strong>，然后启动调试。</p>
+<div id="switch-prompt" hidden><span>当前方案有未保存的修改。</span><button id="discard" type="button" class="secondary">放弃修改并继续</button><button id="keep" type="button" class="secondary">继续编辑</button></div>
+<form id="form">
+<details id="advanced"><summary>高级与自定义配置</summary>
+<section><h2>基本配置</h2><div class="grid">
+<label>方案名称<input id="name" required spellcheck="false"></label>
+<label>调试服务器<select id="servertype"><option value="jlink">J-Link</option><option value="openocd">OpenOCD</option><option value="external">外部 GDB 服务器</option><option value="bmp">Black Magic Probe</option></select></label>
+<label>连接方式<select id="request"><option value="launch">启动（Launch）</option><option value="attach">附加（Attach）</option></select></label>
+<label>停在入口<input id="runToEntryPoint" placeholder="main；留空则使用调试器默认行为" spellcheck="false"></label>
+</div>
+<label class="wide">ELF 文件<div class="path"><input id="executable" required spellcheck="false" placeholder="${workspaceFolder}/build/output/demo.elf"><button type="button" data-field="executable" aria-label="选择 ELF 文件">…</button></div></label>
+<button id="build-elf" type="button" class="link">使用当前构建目录的 output/demo.elf</button>
+</section>
+<section><div class="section-title"><h2>探针与芯片</h2><button id="board-defaults" type="button" class="secondary">恢复板卡默认参数</button></div>
+<p class="hint" id="server-hint">切换服务器会清除原服务器专属参数和启动命令。</p>
+<div class="grid" data-servers="jlink bmp">
+<label data-servers="jlink">芯片型号<input id="device" list="devices" spellcheck="false" placeholder="例如 HPM5151xPEx"><datalist id="devices"></datalist></label>
+<label>接口<select id="interface"><option value="jtag">JTAG</option><option value="swd">SWD</option></select></label>
+<label data-servers="jlink">速度（kHz）<input id="speed" inputmode="numeric" placeholder="留空使用默认速度"></label>
+<label data-servers="jlink">探针序列号<input id="serialNumber" spellcheck="false" placeholder="多探针时可指定；可选"></label>
+</div>
+<div data-servers="openocd">
+<label class="wide" id="custom-probe">自定义探针脚本<div class="path"><input id="probeFile" spellcheck="false" placeholder="选择自定义 OpenOCD 探针 .cfg 文件"><button type="button" data-field="probeFile" aria-label="选择探针脚本">…</button></div></label>
+<div class="grid three"><label>探针<select id="probe-choice"><option value="">选择探针…</option></select></label><label>SoC 配置<select id="soc-choice"><option value="">选择 SoC…</option></select></label><label>板卡配置<select id="board-choice"><option value="">选择板卡…</option></select></label></div>
+<label class="wide">OpenOCD 配置文件（按执行顺序，每行一个）<div class="path"><textarea id="configFiles" rows="4" spellcheck="false"></textarea><button type="button" data-field="configFiles" aria-label="添加 OpenOCD 配置文件">…</button></div></label>
+<label class="wide">搜索目录（可选，每行一个）<div class="path"><textarea id="searchDir" rows="2" spellcheck="false"></textarea><button type="button" data-field="searchDir" aria-label="添加 OpenOCD 搜索目录">…</button></div></label>
+</div>
+<label class="wide" data-servers="external bmp">GDB 地址 / BMP 串口<input id="gdbTarget" spellcheck="false" placeholder="localhost:3333 或 //./COM80"></label>
+<label class="wide" data-servers="jlink openocd">调试服务器程序（可选）<div class="path"><input id="serverpath" spellcheck="false" placeholder="留空沿用 Cortex-Debug 设置"><button type="button" data-field="serverpath" aria-label="选择调试服务器程序">…</button></div></label>
+</section>
+<section><h2>寄存器与工具</h2>
+<label class="wide">SVD 文件（可选）<div class="path"><input id="svdFile" list="svds" spellcheck="false" placeholder="选择芯片对应的寄存器描述文件"><datalist id="svds"></datalist><button type="button" data-field="svdFile" aria-label="选择 SVD 文件">…</button></div></label>
+<label class="wide">GDB 程序（可选）<div class="path"><input id="gdbPath" spellcheck="false" placeholder="留空沿用 Cortex-Debug 设置"><button type="button" data-field="gdbPath" aria-label="选择 GDB 程序">…</button></div></label>
+<p class="hint">保存前备份原始 launch.json（含注释）。其他方案和当前方案的高级属性会保留；后续可直接在这里切换参数。</p>
+</section>
+</details>
+<div id="notice" role="status" aria-live="polite">浏览和编辑不会修改文件，点击保存后生效。</div>
+<div id="extension" hidden>Cortex-Debug 尚未安装。<button id="install" type="button" class="link">安装 Cortex-Debug</button></div>
+<footer><span id="workspace"></span><div><button id="save" type="submit" class="primary">保存配置</button></div></footer>
+</form>
+</main><script nonce="{{NONCE}}" src="{{SCRIPT_URI}}"></script></body></html>

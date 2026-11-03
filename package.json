@@ -1,0 +1,260 @@
+{
+  "name": "hpm-sdk-explorer",
+  "displayName": "HPM SDK Explorer",
+  "description": "%extension.description%",
+  "version": "0.1.0",
+  "publisher": "hpm-local",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.88.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "HPMicro",
+    "HPM SDK",
+    "CMake",
+    "RISC-V"
+  ],
+  "main": "./src/extension.js",
+  "extensionKind": [
+    "workspace"
+  ],
+  "activationEvents": [
+    "onStartupFinished",
+    "onView:hpmExplorer.sidebar"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "%extension.capabilities.untrustedWorkspaces.description%"
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
+  },
+  "scripts": {
+    "test": "node --test test/catalog.test.js test/configuration.test.js test/build-state.test.js test/compatibility.test.js test/status-bar.test.js test/path-picker.test.js test/environment.test.js test/environment-detection.test.js test/environment-setup.test.js test/webview.test.js test/debug-configuration.test.js test/launch-file.test.js test/i18n.test.js test/language-preference.test.js",
+    "package": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1",
+    "preview": "node scripts/preview.js"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "hpmExplorer.debugConfiguration",
+        "title": "%extension.contributes.commands.0.title%",
+        "category": "HPM SDK",
+        "icon": "$(debug-alt)"
+      },
+      {
+        "command": "hpmExplorer.selectDebugProbe",
+        "title": "%extension.contributes.commands.1.title%",
+        "category": "HPM SDK",
+        "icon": "$(plug)"
+      },
+      {
+        "command": "hpmExplorer.environment",
+        "title": "%extension.contributes.commands.2.title%",
+        "category": "HPM SDK",
+        "icon": "$(settings-gear)"
+      },
+      {
+        "command": "hpmExplorer.open",
+        "title": "%extension.contributes.commands.3.title%",
+        "category": "HPM SDK",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "hpmExplorer.refresh",
+        "title": "%extension.contributes.commands.4.title%",
+        "category": "HPM SDK",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "hpmExplorer.selectSample",
+        "title": "%extension.contributes.commands.5.title%",
+        "category": "HPM SDK"
+      },
+      {
+        "command": "hpmExplorer.selectBoard",
+        "title": "%extension.contributes.commands.6.title%",
+        "category": "HPM SDK"
+      },
+      {
+        "command": "hpmExplorer.selectMemory",
+        "title": "%extension.contributes.commands.7.title%",
+        "category": "HPM SDK"
+      },
+      {
+        "command": "hpmExplorer.selectBuildType",
+        "title": "%extension.contributes.commands.8.title%",
+        "category": "HPM SDK"
+      },
+      {
+        "command": "hpmExplorer.selectWorkspace",
+        "title": "%extension.contributes.commands.9.title%",
+        "category": "HPM SDK"
+      },
+      {
+        "command": "hpmExplorer.selectToolchain",
+        "title": "%extension.contributes.commands.10.title%",
+        "category": "HPM SDK"
+      },
+      {
+        "command": "hpmExplorer.apply",
+        "title": "%extension.contributes.commands.11.title%",
+        "category": "HPM SDK"
+      },
+      {
+        "command": "hpmExplorer.configure",
+        "title": "%extension.contributes.commands.12.title%",
+        "category": "HPM SDK"
+      },
+      {
+        "command": "hpmExplorer.build",
+        "title": "%extension.contributes.commands.13.title%",
+        "category": "HPM SDK"
+      },
+      {
+        "command": "hpmExplorer.openReadme",
+        "title": "%extension.contributes.commands.14.title%",
+        "category": "HPM SDK"
+      },
+      {
+        "command": "hpmExplorer.revealSample",
+        "title": "%extension.contributes.commands.15.title%",
+        "category": "HPM SDK"
+      },
+      {
+        "command": "hpmExplorer.setFromExplorer",
+        "title": "%extension.contributes.commands.16.title%",
+        "category": "HPM SDK",
+        "icon": "$(circuit-board)"
+      },
+      {
+        "command": "hpmExplorer.restoreSettings",
+        "title": "%extension.contributes.commands.17.title%",
+        "category": "HPM SDK"
+      },
+      {
+        "command": "hpmExplorer.selectLanguage",
+        "title": "%extension.contributes.commands.18.title%",
+        "category": "HPM SDK",
+        "icon": "$(globe)"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "hpmExplorer",
+          "title": "HPM SDK Explorer",
+          "icon": "media/chip.svg"
+        }
+      ]
+    },
+    "views": {
+      "hpmExplorer": [
+        {
+          "type": "webview",
+          "id": "hpmExplorer.sidebar",
+          "name": "%extension.contributes.views.hpmExplorer.0.name%"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "hpmExplorer.environment",
+          "when": "view == hpmExplorer.sidebar",
+          "group": "navigation@0"
+        },
+        {
+          "command": "hpmExplorer.open",
+          "when": "view == hpmExplorer.sidebar",
+          "group": "navigation@1"
+        },
+        {
+          "command": "hpmExplorer.refresh",
+          "when": "view == hpmExplorer.sidebar",
+          "group": "navigation@2"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "hpmExplorer.setFromExplorer",
+          "when": "explorerResourceIsFolder || resourceFilename == CMakeLists.txt",
+          "group": "navigation@10"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "HPM SDK Explorer",
+      "properties": {
+        "hpmExplorer.pythonPath": {
+          "type": "string",
+          "default": "",
+          "description": "%extension.contributes.configuration.properties.hpmExplorer.pythonPath.description%",
+          "scope": "resource"
+        },
+        "hpmExplorer.sampleRoots": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "samples",
+            "unit_test"
+          ],
+          "description": "%extension.contributes.configuration.properties.hpmExplorer.sampleRoots.description%",
+          "scope": "resource"
+        },
+        "hpmExplorer.boardSearchPaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "%extension.contributes.configuration.properties.hpmExplorer.boardSearchPaths.description%",
+          "scope": "resource"
+        },
+        "hpmExplorer.sdkPath": {
+          "type": "string",
+          "default": "",
+          "description": "%extension.contributes.configuration.properties.hpmExplorer.sdkPath.description%",
+          "scope": "resource"
+        },
+        "hpmExplorer.openocdPath": {
+          "type": "string",
+          "default": "",
+          "description": "%extension.contributes.configuration.properties.hpmExplorer.openocdPath.description%",
+          "scope": "resource"
+        },
+        "hpmExplorer.language": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "en",
+            "zh-cn"
+          ],
+          "default": "auto",
+          "scope": "application",
+          "description": "%extension.contributes.configuration.properties.hpmExplorer.language.description%",
+          "enumDescriptions": [
+            "%extension.contributes.configuration.properties.hpmExplorer.language.enumDescriptions.0%",
+            "English",
+            "%extension.contributes.configuration.properties.hpmExplorer.language.enumDescriptions.2%"
+          ]
+        }
+      }
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/RCSN/vscode-hpm-sdk-explorer.git"
+  },
+  "homepage": "https://github.com/RCSN/vscode-hpm-sdk-explorer#readme",
+  "bugs": {
+    "url": "https://github.com/RCSN/vscode-hpm-sdk-explorer/issues"
+  }
+}

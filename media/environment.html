@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src {{CSP_SOURCE}}; script-src 'nonce-{{NONCE}}';">
+<link rel="stylesheet" href="{{CSS_URI}}"><title>HPM SDK 环境配置</title>
+</head>
+<body><main>
+<header><div><span class="eyebrow">HPM SDK EXPLORER / ENVIRONMENT</span><h1>SDK 环境配置</h1><p>选择本机已安装的 SDK 和构建工具。</p></div><div><button id="browse-package" class="secondary">选择环境包</button> <button id="detect" class="secondary">自动检测并保存</button></div></header>
+<div class="extension-status"><span id="extension-state">正在检查 CMake Tools…</span><button id="install-extension" class="link" hidden>安装 CMake Tools</button></div>
+<div id="package-row" class="row" hidden><label for="environment-package">环境包<small>选择要使用的 sdk_env* 文件夹</small></label><select id="environment-package"></select></div>
+<div class="table" aria-label="SDK 环境参数">
+<div class="table-heading"><span>参数</span><span>路径 / 值</span></div>
+<div class="row"><label for="HPM_SDK_BASE">HPM_SDK_BASE<small>SDK 根目录</small></label><div><input id="HPM_SDK_BASE" spellcheck="false" placeholder="选择 HPM SDK 根目录"><p class="feedback" id="error-HPM_SDK_BASE"></p></div><button class="browse" data-field="HPM_SDK_BASE" aria-label="选择 SDK 根目录">…</button></div>
+<div class="row"><label for="GNURISCV_TOOLCHAIN_PATH">GNURISCV_TOOLCHAIN_PATH<small>GCC / ZCC / Andes 工具链根目录，自动识别类型</small></label><div><input id="GNURISCV_TOOLCHAIN_PATH" spellcheck="false" placeholder="选择交叉工具链根目录"><p class="feedback" id="error-GNURISCV_TOOLCHAIN_PATH"></p></div><button class="browse" data-field="GNURISCV_TOOLCHAIN_PATH" aria-label="选择工具链目录">…</button></div>
+<div class="row"><label for="CMAKE">CMAKE<small>CMake 程序或所在目录</small></label><div><input id="CMAKE" spellcheck="false" placeholder="cmake.exe 或其所在目录"><p class="feedback" id="error-CMAKE"></p></div><button class="browse" data-field="CMAKE" aria-label="选择 CMake 程序">…</button></div>
+<div class="row"><label for="NINJA">NINJA<small>Ninja 程序或所在目录</small></label><div><input id="NINJA" spellcheck="false" placeholder="ninja.exe 或其所在目录"><p class="feedback" id="error-NINJA"></p></div><button class="browse" data-field="NINJA" aria-label="选择 Ninja 程序">…</button></div>
+<div class="row"><label for="OPENOCD">OPENOCD<small>OpenOCD 调试工具</small></label><div><input id="OPENOCD" spellcheck="false" placeholder="openocd.exe 或其所在目录"><p class="feedback" id="error-OPENOCD"></p></div><button class="browse" data-field="OPENOCD" aria-label="选择 OpenOCD 程序">…</button></div>
+<div class="row"><label for="PYTHON3">PYTHON3<small>Python 3，需要安装 PyYAML</small></label><div><input id="PYTHON3" spellcheck="false" placeholder="python.exe 或其所在目录"><p class="feedback" id="error-PYTHON3"></p></div><button class="browse" data-field="PYTHON3" aria-label="选择 Python 程序">…</button></div>
+<div class="row"><label for="HPM_SDK_TOOLCHAIN_VARIANT">HPM_SDK_TOOLCHAIN_VARIANT<small>与所选工具链对应</small></label><div><select id="HPM_SDK_TOOLCHAIN_VARIANT"><option value="gcc">gcc</option><option value="nds-gcc">Andes GCC (nds-gcc)</option><option value="nds-llvm">Andes LLVM (nds-llvm)</option><option value="zcc">zcc</option></select><p class="feedback" id="error-HPM_SDK_TOOLCHAIN_VARIANT"></p></div><span></span></div>
+</div>
+<p class="hint">七项环境均需配置。优先检测 sdk_env* 环境包，全部验证通过后自动保存；也可手动填写程序或所在目录。构建产物统一放在所选 SDK 的 build 目录。</p>
+<button id="reload-window" class="secondary" hidden>重新加载窗口</button>
+<div id="notice" role="status" aria-live="polite">环境项齐全且验证通过后会自动保存；缺少或无效的项目会标红提示。</div>
+<footer><span id="workspace">保存到当前工作区</span><div><button id="check" class="secondary">检查环境</button><button id="cancel" class="secondary">关闭</button><button id="save" class="primary">保存</button></div></footer>
+</main><script nonce="{{NONCE}}" src="{{SCRIPT_URI}}"></script></body></html>
