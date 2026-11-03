@@ -1,6 +1,7 @@
 'use strict';
 
 const vscode = require('vscode');
+const extensionManifest = require('../../package.json');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -51,7 +52,7 @@ async function run() {
   let apiForCodeModel;
 
   try {
-    const extension = vscode.extensions.getExtension('hpm-local.hpm-sdk-explorer');
+    const extension = vscode.extensions.getExtension(`${extensionManifest.publisher}.${extensionManifest.name}`);
     assert.ok(extension, 'Development extension discovered');
     const activationDeadline = Date.now() + 20000;
     while (!extension.isActive && Date.now() < activationDeadline) await new Promise(resolve => setTimeout(resolve, 100));

@@ -3,7 +3,8 @@
   "displayName": "HPM SDK Explorer",
   "description": "%extension.description%",
   "version": "0.1.0",
-  "publisher": "hpm-local",
+  "publisher": "RCSN",
+  "icon": "media/hpm-sdk-explorer-logo.png",
   "license": "MIT",
   "engines": {
     "vscode": "^1.88.0"

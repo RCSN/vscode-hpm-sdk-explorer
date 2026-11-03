@@ -1,0 +1,137 @@
+name: Test, package and publish
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag, for example v0.1.1'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name != 'release' || github.event.release.prerelease == false
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.metadata.outputs.version }}
+      commit: ${{ steps.metadata.outputs.commit }}
+    env:
+      HPM_SDK_BASE: ${{ github.workspace }}/.test-workspace/ci-sdk
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Check out extension source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag || github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate release metadata
+        id: metadata
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          $package = Get-Content package.json -Raw | ConvertFrom-Json
+          if ($package.publisher -cne 'RCSN') { throw 'Expected Publisher ID RCSN' }
+          if ($env:RELEASE_TAG) {
+            if ($env:RELEASE_TAG -cne "v$($package.version)") {
+              throw 'Release tag must equal v followed by package.json version'
+            }
+            if ($package.version -notmatch '^\d+\.\d+\.\d+$') {
+              throw 'This workflow publishes stable versions only'
+            }
+            git merge-base --is-ancestor HEAD origin/main
+            if ($LASTEXITCODE -ne 0) { throw 'Release commit must belong to main' }
+          }
+          "version=$($package.version)" >> $env:GITHUB_OUTPUT
+          "commit=$(git rev-parse HEAD)" >> $env:GITHUB_OUTPUT
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install SDK checker dependency
+        run: python -m pip install PyYAML==6.0.2
+
+      - name: Fetch SDK metadata for compatibility tests
+        uses: actions/checkout@v4
+        with:
+          repository: hpmicro/hpm_sdk
+          # HPM SDK v1.13.0, pinned so upstream changes cannot alter release tests.
+          ref: ed6508f4ef2c5afaa0364cfbda77598a69e5c794
+          path: .test-workspace/ci-sdk
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            boards/hpm5100evk
+            soc
+            samples/audio_codec/decoder_mp3
+
+      - name: Run unit and SDK compatibility tests
+        run: npm test
+
+      - name: Package extension
+        shell: pwsh
+        env:
+          PACKAGE_VERSION: ${{ steps.metadata.outputs.version }}
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          npx --yes --package @vscode/vsce@4.1.0 vsce package --no-dependencies --githubBranch main --out "dist/hpm-sdk-explorer-$env:PACKAGE_VERSION.vsix"
+
+      - name: Save VSIX for download and publishing
+        uses: actions/upload-artifact@v4
+        with:
+          name: hpm-sdk-explorer-${{ steps.metadata.outputs.version }}
+          path: dist/*.vsix
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: build
+    if: github.repository == 'RCSN/vscode-hpm-sdk-explorer' && (github.event_name == 'release' || github.event_name == 'workflow_dispatch')
+    runs-on: windows-latest
+    concurrency:
+      group: marketplace-publish
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out the exact tested commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.commit }}
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Download the tested VSIX
+        uses: actions/download-artifact@v4
+        with:
+          name: hpm-sdk-explorer-${{ needs.build.outputs.version }}
+          path: dist
+
+      - name: Publish to Visual Studio Marketplace using OIDC
+        shell: pwsh
+        env:
+          PACKAGE_VERSION: ${{ needs.build.outputs.version }}
+        run: npx --yes --package @vscode/vsce@4.1.0 vsce publish --packagePath "dist/hpm-sdk-explorer-$env:PACKAGE_VERSION.vsix" --oidc

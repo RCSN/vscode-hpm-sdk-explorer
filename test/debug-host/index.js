@@ -1,5 +1,6 @@
 'use strict';
 const vscode = require('vscode');
+const extensionManifest = require('../../package.json');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -10,7 +11,7 @@ async function run() {
   const record = name => checks.push(name);
   const report = path.join(folder.uri.fsPath, 'test-report.json');
   try {
-    const extension = vscode.extensions.getExtension('hpm-local.hpm-sdk-explorer');
+    const extension = vscode.extensions.getExtension(`${extensionManifest.publisher}.${extensionManifest.name}`);
     const api = await extension.activate();
     await api.ready;
     await api.execute('selectDebugProbe',{id:'jlink'});
