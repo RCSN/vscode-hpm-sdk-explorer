@@ -140,3 +140,15 @@ test('choosing a package explicitly replaces valid manual tools and retains a se
   assert.ok(found.values.NINJA.includes('/sdk_env/tools/ninja/'));
   assert.equal(found.values.HPM_SDK_BASE, path.join(root, 'own-sdk').replace(/\\/g, '/'));
 });
+
+test('an explicitly requested toolchain variant is not replaced by the only compiler in the package', async t => {
+  const { root, bundle } = await fixture(t);
+  const base = await bundle('sdk_env');
+  const found = await discoverEnvironment({ fallback: { HPM_SDK_TOOLCHAIN_VARIANT: 'zcc' }, packages: [base], workspaceRoot: root, environment: cleanEnvironment, strictVariant: true });
+  assert.equal(found.values.GNURISCV_TOOLCHAIN_PATH, '');
+  assert.equal(found.values.HPM_SDK_TOOLCHAIN_VARIANT, 'zcc');
+  assert.match(found.errors.HPM_SDK_TOOLCHAIN_VARIANT, /ZCC/);
+  assert.match(found.errors.HPM_SDK_TOOLCHAIN_VARIANT, /下载安装/);
+  const loose = await discoverEnvironment({ fallback: { HPM_SDK_TOOLCHAIN_VARIANT: 'zcc' }, packages: [base], workspaceRoot: root, environment: cleanEnvironment });
+  assert.equal(loose.values.HPM_SDK_TOOLCHAIN_VARIANT, 'gcc');
+});

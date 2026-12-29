@@ -8,6 +8,8 @@ const { execFile } = require('node:child_process');
 const { expandPath, cleanArguments, sdkEnvironment } = require('./configuration');
 const { slash, readText } = require('./catalog');
 const { VARIANTS, compilerName, inspectToolchain } = require('./toolchains');
+const { findToolchainForVariant } = require('./toolchain-search');
+const { repairSharedLibraries, parseLoadingError } = require('./linux-deps');
 
 const FIELDS = ['HPM_SDK_BASE', 'GNURISCV_TOOLCHAIN_PATH', 'CMAKE', 'NINJA', 'OPENOCD', 'PYTHON3', 'HPM_SDK_TOOLCHAIN_VARIANT'];
 const PLUGIN_KEYS = ['sdkPath', 'pythonPath', 'openocdPath'];
@@ -59,7 +61,10 @@ function runTool(executable, args) {
   }));
 }
 
-async function validateEnvironment(draft, { workspaceRoot = process.cwd(), environment = process.env, triplet = 'riscv32-unknown-elf', execute = true } = {}) {
+async function validateEnvironment(draft, {
+  workspaceRoot = process.cwd(), environment = process.env, triplet = 'riscv32-unknown-elf', execute = true,
+  platform = process.platform, repairLibraries = repairSharedLibraries, strictVariant = false
+} = {}) {
   const values = Object.fromEntries(FIELDS.map(key => [key, String(draft?.[key] || '').trim()]));
   const errors = {};
   const versions = {};
@@ -67,8 +72,12 @@ async function validateEnvironment(draft, { workspaceRoot = process.cwd(), envir
   values.GNURISCV_TOOLCHAIN_PATH = pathValue(values.GNURISCV_TOOLCHAIN_PATH, workspaceRoot, environment);
   values.HPM_SDK_TOOLCHAIN_VARIANT ||= 'gcc';
   if (!values.HPM_SDK_BASE || !await isFile(path.join(values.HPM_SDK_BASE, 'cmake', 'application.cmake'))) errors.HPM_SDK_BASE = t("请选择包含 cmake/application.cmake 的 SDK 根目录。");
-  const toolchain = await inspectToolchain(values.GNURISCV_TOOLCHAIN_PATH, { preferred: values.HPM_SDK_TOOLCHAIN_VARIANT, triplet, workspaceRoot, environment });
-  if (toolchain.variant) { values.GNURISCV_TOOLCHAIN_PATH = toolchain.root; values.HPM_SDK_TOOLCHAIN_VARIANT = toolchain.variant; }
+  let toolchain = await inspectToolchain(values.GNURISCV_TOOLCHAIN_PATH, { preferred: values.HPM_SDK_TOOLCHAIN_VARIANT, triplet, workspaceRoot, environment, strict: strictVariant });
+  if (!toolchain.variant && strictVariant) {
+    const found = await findToolchainForVariant(values.HPM_SDK_TOOLCHAIN_VARIANT, { values, workspaceRoot, environment, triplet, platform });
+    if (found) toolchain = found;
+  }
+  if (toolchain.variant) { values.GNURISCV_TOOLCHAIN_PATH = toolchain.autoSelected ? slash(toolchain.root) : toolchain.root; values.HPM_SDK_TOOLCHAIN_VARIANT = toolchain.variant; }
   else if (toolchain.candidates.length) errors.HPM_SDK_TOOLCHAIN_VARIANT = toolchain.error;
   else errors.GNURISCV_TOOLCHAIN_PATH = toolchain.error;
   const compiler = toolchain.compiler;
@@ -82,10 +91,12 @@ async function validateEnvironment(draft, { workspaceRoot = process.cwd(), envir
     const toolchain = await readText(path.join(values.HPM_SDK_BASE, 'cmake', 'toolchain.cmake'));
     if (toolchain && !toolchain.includes(`STREQUAL "${values.HPM_SDK_TOOLCHAIN_VARIANT}"`)) errors.HPM_SDK_TOOLCHAIN_VARIANT = t("当前 SDK 不支持所选工具链类型。");
   }
-  if (execute) {
-    await Promise.all(['CMAKE', 'NINJA', 'PYTHON3', 'OPENOCD', 'GNURISCV_TOOLCHAIN_PATH'].filter(key => !errors[key] && (key !== 'GNURISCV_TOOLCHAIN_PATH' || !!compiler)).map(async key => {
+  const toolKeys = ['CMAKE', 'NINJA', 'PYTHON3', 'OPENOCD', 'GNURISCV_TOOLCHAIN_PATH'];
+  const executableOf = key => key === 'GNURISCV_TOOLCHAIN_PATH' ? compiler : values[key];
+  const verify = async keys => {
+    await Promise.all(keys.filter(key => !errors[key] && (key !== 'GNURISCV_TOOLCHAIN_PATH' || !!compiler)).map(async key => {
       try {
-        const executable = key === 'GNURISCV_TOOLCHAIN_PATH' ? compiler : values[key];
+        const executable = executableOf(key);
         const args = key === 'PYTHON3' ? ['-c', 'import sys, yaml; print("Python " + sys.version.split()[0] + " / PyYAML " + yaml.__version__)'] : ['--version'];
         const output = await runTool(executable, args);
         if (key === 'CMAKE' && !/cmake version/i.test(output)) throw new Error(t("所选程序不是 CMake。"));
@@ -95,6 +106,41 @@ async function validateEnvironment(draft, { workspaceRoot = process.cwd(), envir
         versions[key] = output.split(/\r?\n/)[0].slice(0, 180);
       } catch (error) { errors[key] = key === 'PYTHON3' ? t("Python 检查失败，请安装 PyYAML：{0}", error.message) : t("无法运行所选工具：{0}", error.message); }
     }));
+  };
+  if (execute) {
+    await verify(toolKeys);
+    // A bundled Linux tool may fail to start because a system library is
+    // missing. Try fetching it into the tool directory before reporting errors.
+    const broken = platform === 'linux'
+      ? toolKeys.filter(key => errors[key] && /error while loading shared libraries/i.test(errors[key])) : [];
+    if (broken.length) {
+      for (const key of broken) {
+        const executable = executableOf(key);
+        if (!executable) continue;
+        let repair = { repaired: false, libraries: [], unresolved: [], packages: {} };
+        const libraries = parseLoadingError(errors[key]);
+        try { repair = await repairLibraries(executable, { platform, libraries }); } catch { /* Fall back to the original error below. */ }
+        if (repair.repaired) {
+          if (key === 'GNURISCV_TOOLCHAIN_PATH') {
+            const cxx = `${executable}++`;
+            if (await isFile(cxx)) {
+              const hint = repair.libraries?.length ? repair.libraries : libraries;
+              try { await repairLibraries(cxx, { platform, libraries: hint }); } catch { /* The C compiler already works. */ }
+            }
+          }
+          delete errors[key]; continue;
+        }
+        const missing = repair.unresolved?.length ? repair.unresolved : (repair.libraries?.length ? repair.libraries : parseLoadingError(errors[key]));
+        const packages = [...new Set(missing.map(name => repair.packages?.[name]).filter(Boolean))];
+        if (missing.length) {
+          const hint = packages.length
+            ? t("缺少系统库：{0}。Ubuntu/Debian 可执行：sudo apt install {1}", missing.join('、'), packages.join(' '))
+            : t("缺少系统库：{0}。", missing.join('、'));
+          errors[key] = `${errors[key]}\n${hint}`;
+        }
+      }
+      await verify(broken.filter(key => !errors[key]));
+    }
   }
   return { valid: !Object.keys(errors).length, values, errors, versions, toolchain };
 }

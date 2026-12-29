@@ -7,6 +7,7 @@ const path = require('node:path');
 const { discoverEnvironment } = require('./environment-detection');
 const { FIELDS, TOOL_NAMES, createEnvironmentPlan, compilerName, mergeEnvironment } = require('./environment');
 const { matchesPlan, expandPath } = require('./configuration');
+const extensions = require('./extensions');
 
 const normalized = value => process.platform === 'win32' ? path.resolve(value || '.').toLowerCase() : path.resolve(value || '.');
 const TOOL_FIELDS = ['GNURISCV_TOOLCHAIN_PATH', ...Object.keys(TOOL_NAMES)];
@@ -58,8 +59,8 @@ class EnvironmentSetup {
     }
     return manual;
   }
-  async saveUser(values, changedFields = FIELDS) {
-    return this.detect({ values, changedFields, notify: false });
+  async saveUser(values, changedFields = FIELDS, options = {}) {
+    return this.detect({ ...options, values, changedFields, notify: false });
   }
   async clearPreferences() {
     await this.context.workspaceState.update(this.preferencesKey, undefined);
@@ -110,7 +111,22 @@ class EnvironmentSetup {
     this.pending = this.detectOnce(options).finally(() => { this.pending = undefined; });
     return this.pending;
   }
-  async detectOnce({ values: input, changedFields = [], packageRoot = '', notify = true, scan = false } = {}) {
+  // Dependencies are fetched from the extension gallery once per session; a
+  // failed attempt never blocks saving a valid SDK environment.
+  async ensureDependencies() {
+    if (!this.attemptedExtensions) this.attemptedExtensions = new Set();
+    for (const item of extensions.missing(this.vscode).filter(entry => entry.required)) {
+      if (this.attemptedExtensions.has(item.id) || !this.vscode.commands?.executeCommand) continue;
+      this.attemptedExtensions.add(item.id);
+      try {
+        await extensions.install(this.vscode, item.id);
+        this.explorer.output.appendLine(t("已自动安装依赖插件：{0}", item.label));
+      } catch (error) {
+        this.explorer.output.appendLine(t("自动安装依赖插件 {0} 失败：{1}", item.label, error.message || String(error)));
+      }
+    }
+  }
+  async detectOnce({ values: input, changedFields = [], packageRoot = '', notify = true, scan = false, strictVariant = false } = {}) {
     this.state = { ...this.state, status: 'checking' }; this.explorer.publish();
     try {
       if (!this.folder) return await this.report({ valid: false, values: {}, errors: { _global: t("请先打开一个工作区文件夹。") } }, notify);
@@ -120,13 +136,19 @@ class EnvironmentSetup {
       // Explicit package selection resets tool overrides, but always retains the
       // user's independently maintained SDK directory.
       if (packageRoot) manual = Object.hasOwn(manual, 'HPM_SDK_BASE') ? { HPM_SDK_BASE: manual.HPM_SDK_BASE } : {};
+      const strict = !!strictVariant && !packageRoot;
       const fallback = { ...initial.values, ...(input || {}), ...manual };
       const registration = this.explorer.environmentRegistration();
       if (registration.reloadRequired) return await this.report({ valid: false, values: fallback, errors: { _global: registration.message }, ...registration }, notify);
       const plugin = this.vscode.workspace.getConfiguration('hpmExplorer', this.folder.uri);
       const variables = this.variables;
       const pinned = Object.fromEntries(Object.keys(manual).map(key => [key, true]));
-      let checked = await this.explorer.validateEnvironment(fallback);
+      let checked = await this.explorer.validateEnvironment(fallback, { strictVariant: strict });
+      const autoSelected = !!checked.toolchain?.autoSelected;
+      if (autoSelected && checked.values?.GNURISCV_TOOLCHAIN_PATH && !pinned.GNURISCV_TOOLCHAIN_PATH) {
+        manual.GNURISCV_TOOLCHAIN_PATH = checked.values.GNURISCV_TOOLCHAIN_PATH;
+        pinned.GNURISCV_TOOLCHAIN_PATH = true;
+      }
       let found = { values: checked.values, errors: {}, packages: preferences.packages || [], packageRoot: preferences.packageRoot || '', sources: preferences.sources || {} };
       const allToolsManual = TOOL_FIELDS.every(key => pinned[key]);
       const changedAutomatic = preferences.values && FIELDS.some(key => key !== 'HPM_SDK_BASE' && !pinned[key] && !sameField(key, checked.values[key], preferences.values[key]));
@@ -135,7 +157,7 @@ class EnvironmentSetup {
       if (scan || packageRoot || (!allToolsManual && (!preferences.policy || changedAutomatic || invalidAutomatic || hasFallback))) {
         found = await this.discover({ fallback: checked.values, pinned, workspaceRoot: this.folder.uri.fsPath, environment: variables,
           triplet: this.explorer.targetTriplet(), hints: [this.context.workspaceState.get(this.packageKey, ''), ...(this.context.globalState.get('environmentPackages', []))].filter(Boolean),
-          packageRoot: packageRoot || preferences.packageRoot || this.context.workspaceState.get(this.packageKey, ''), preferPackage: !!packageRoot });
+          packageRoot: packageRoot || preferences.packageRoot || this.context.workspaceState.get(this.packageKey, ''), preferPackage: !!packageRoot, strictVariant: strict });
         if (allToolsManual && checked.valid && !packageRoot && /^检测到多个 SDK 环境包/.test(found.errors._global || '')) delete found.errors._global;
         if (packageRoot && found.packageRoot && normalized(packageRoot) === normalized(found.packageRoot)) {
           // Remember the user's package selection even if a missing item still
@@ -143,7 +165,8 @@ class EnvironmentSetup {
           await this.context.workspaceState.update(this.preferencesKey, { ...preferences, policy: 0, manual, packageRoot: found.packageRoot, packages: found.packages });
           await this.context.workspaceState.update(this.packageKey, found.packageRoot);
         }
-        checked = await this.explorer.validateEnvironment(found.values);
+        checked = await this.explorer.validateEnvironment(found.values, { strictVariant: strict });
+        if (autoSelected && checked.toolchain && !checked.toolchain.autoSelected) checked.toolchain = { ...checked.toolchain, autoSelected: true };
         checked.errors = { ...checked.errors, ...found.errors };
         checked.valid = !Object.keys(checked.errors).length;
         await this.context.globalState.update('environmentPackages', found.packages);
@@ -151,8 +174,9 @@ class EnvironmentSetup {
       const sources = { ...found.sources, HPM_SDK_BASE: 'workspace', HPM_SDK_TOOLCHAIN_VARIANT: 'toolchain' };
       for (const key of Object.keys(manual)) sources[key] = 'manual';
       checked = { ...checked, packages: found.packages, packageRoot: found.packageRoot, sources, toolchainCandidates: found.toolchainCandidates || [], searchLimited: found.searchLimited };
+      await this.ensureDependencies();
       if (!this.vscode.extensions.getExtension('ms-vscode.cmake-tools')) {
-        checked.errors._extension = t("尚未安装 CMake Tools，请打开环境配置并点击“安装 CMake Tools”。"); checked.valid = false;
+        checked.errors._extension = t("尚未安装 CMake Tools，自动安装未成功。请打开环境配置并点击“安装依赖插件”。"); checked.valid = false;
       }
       if (!checked.valid) return await this.report(checked, notify);
       const plan = createEnvironmentPlan(checked.values, this.explorer.cmakeValues());

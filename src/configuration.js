@@ -46,7 +46,13 @@ function cleanArguments(args = [], managedVariables = MANAGED_VARIABLES) {
 }
 
 function expandPath(value, sdkRoot, environment = process.env) {
-  return value.replace(/\$\{workspaceFolder\}/g, sdkRoot).replace(/\$\{env[:.]([^}]+)\}/g, (_match, name) => environment[name] || '');
+  const lookup = name => {
+    if (Object.hasOwn(environment, name)) return environment[name];
+    if (process.platform !== 'win32') return '';
+    const key = Object.keys(environment).find(item => item.toLowerCase() === name.toLowerCase());
+    return key ? environment[key] : '';
+  };
+  return value.replace(/\$\{workspaceFolder\}/g, sdkRoot).replace(/\$\{env[:.]([^}]+)\}/g, (_match, name) => lookup(name) || '');
 }
 
 function configurationIdentity(selection, environment, args, cache, tools) {

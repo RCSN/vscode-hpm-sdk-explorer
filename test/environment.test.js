@@ -168,3 +168,115 @@ test('toolchain errors distinguish an unknown compiler folder from an SDK that l
   assert.equal(unsupported.errors.GNURISCV_TOOLCHAIN_PATH, undefined);
   assert.match(unsupported.errors.HPM_SDK_TOOLCHAIN_VARIANT, /当前 SDK 不支持/);
 });
+
+test('Linux missing shared libraries are repaired before a tool is reported as broken', async t => {
+  if (process.platform === 'win32') { t.skip('Linux shared library failure fixture'); return; }
+  const { root, values } = await fixture(t);
+  const script = '#!/bin/sh\necho "openocd: error while loading shared libraries: libhidapi-hidraw.so.0: cannot open shared object file: No such file or directory" >&2\nexit 127\n';
+  await fs.writeFile(values.OPENOCD, script);
+  await fs.chmod(values.OPENOCD, 0o755);
+  const repaired = [];
+  const result = await validateEnvironment(values, {
+    workspaceRoot: root, environment: { PATH: '' }, execute: true, platform: 'linux',
+    repairLibraries: async (executable, options) => {
+      repaired.push({ executable, platform: options.platform });
+      await fs.writeFile(executable, '#!/bin/sh\necho "Open On-Chip Debugger 0.12.0"\n');
+      await fs.chmod(executable, 0o755);
+      return { repaired: true, libraries: ['libhidapi-hidraw.so.0'], installed: ['libhidapi-hidraw.so.0'], unresolved: [], packages: { 'libhidapi-hidraw.so.0': 'libhidapi-hidraw0' } };
+    }
+  });
+  assert.deepEqual(repaired, [{ executable: values.OPENOCD.replace(/\\/g, '/'), platform: 'linux' }]);
+  assert.equal(result.errors.OPENOCD, undefined);
+  assert.match(result.versions.OPENOCD, /Open On-Chip Debugger 0\.12\.0/);
+});
+
+test('Linux repair also wraps the C++ compiler when a clang launcher misses libtinfo5', async t => {
+  if (process.platform === 'win32') { t.skip('Linux shared library failure fixture'); return; }
+  const { root, values, file, suffix } = await fixture(t);
+  const bin = path.join(root, 'andes', 'bin');
+  await file('andes/bin/riscv32-elf-clang' + suffix, '#!/bin/sh\necho "clang: error while loading shared libraries: libtinfo.so.5: cannot open shared object file: No such file or directory" >&2\nexit 127\n');
+  await file('andes/bin/riscv32-elf-clang++' + suffix, '#!/bin/sh\nexit 127\n');
+  await fs.chmod(path.join(bin, 'riscv32-elf-clang' + suffix), 0o755);
+  await fs.chmod(path.join(bin, 'riscv32-elf-clang++' + suffix), 0o755);
+  const tools = {
+    ['tools/bin/cmake' + suffix]: '#!/bin/sh\necho "cmake version 3.31.12"\n',
+    ['tools/bin/ninja' + suffix]: '#!/bin/sh\necho "1.13.2"\n',
+    ['tools/bin/python' + suffix]: '#!/bin/sh\necho "Python 3.12.3 / PyYAML 6.0.1"\n',
+    ['tools/bin/openocd' + suffix]: '#!/bin/sh\necho "Open On-Chip Debugger 0.12.0"\n'
+  };
+  for (const [relative, content] of Object.entries(tools)) {
+    await file(relative, content);
+    await fs.chmod(path.join(root, relative), 0o755);
+  }
+  const repaired = [];
+  const result = await validateEnvironment({ ...values, GNURISCV_TOOLCHAIN_PATH: path.join(root, 'andes'), HPM_SDK_TOOLCHAIN_VARIANT: 'nds-llvm' }, {
+    workspaceRoot: root, environment: { PATH: '' }, execute: true, platform: 'linux',
+    repairLibraries: async (executable, options) => {
+      repaired.push({ executable, libraries: options.libraries, platform: options.platform });
+      await fs.writeFile(executable, '#!/bin/sh\necho "clang version 17.0.6"\n');
+      await fs.chmod(executable, 0o755);
+      return { repaired: true, libraries: ['libtinfo.so.5'], installed: ['libtinfo.so.5'], unresolved: [], packages: {} };
+    }
+  });
+  assert.equal(result.valid, true, JSON.stringify(result.errors));
+  assert.equal(result.values.HPM_SDK_TOOLCHAIN_VARIANT, 'nds-llvm');
+  assert.match(result.versions.GNURISCV_TOOLCHAIN_PATH, /clang version 17\.0\.6/);
+  assert.deepEqual(repaired.map(item => ({ executable: item.executable, libraries: item.libraries, platform: item.platform })), [
+    { executable: path.join(bin, 'riscv32-elf-clang' + suffix).replace(/\\/g, '/'), libraries: ['libtinfo.so.5'], platform: 'linux' },
+    { executable: path.join(bin, 'riscv32-elf-clang++' + suffix).replace(/\\/g, '/'), libraries: ['libtinfo.so.5'], platform: 'linux' }
+  ]);
+});
+
+test('Linux shared library errors that cannot be repaired keep an install hint', async t => {
+  if (process.platform === 'win32') { t.skip('Linux shared library failure fixture'); return; }
+  const { root, values } = await fixture(t);
+  const script = '#!/bin/sh\necho "openocd: error while loading shared libraries: libhidapi-hidraw.so.0: cannot open shared object file: No such file or directory" >&2\nexit 127\n';
+  await fs.writeFile(values.OPENOCD, script);
+  await fs.chmod(values.OPENOCD, 0o755);
+  const repair = async () => ({ repaired: false, libraries: ['libhidapi-hidraw.so.0'], installed: [], unresolved: ['libhidapi-hidraw.so.0'], packages: { 'libhidapi-hidraw.so.0': 'libhidapi-hidraw0' } });
+  const linux = await validateEnvironment(values, { workspaceRoot: root, environment: { PATH: '' }, execute: true, platform: 'linux', repairLibraries: repair });
+  assert.match(linux.errors.OPENOCD, /libhidapi-hidraw\.so\.0/);
+  assert.match(linux.errors.OPENOCD, /sudo apt install libhidapi-hidraw0/);
+  const other = await validateEnvironment(values, { workspaceRoot: root, environment: { PATH: '' }, execute: true, platform: 'darwin', repairLibraries: repair });
+  assert.match(other.errors.OPENOCD, /libhidapi-hidraw\.so\.0/);
+  assert.doesNotMatch(other.errors.OPENOCD, /sudo apt install/);
+});
+
+test('an explicitly selected toolchain variant is never overwritten by the compiler in the directory', async t => {
+  const { root, values } = await fixture(t);
+  const strict = await validateEnvironment({ ...values, HPM_SDK_TOOLCHAIN_VARIANT: 'zcc' }, { workspaceRoot: root, execute: false, strictVariant: true });
+  assert.equal(strict.valid, false);
+  assert.equal(strict.values.HPM_SDK_TOOLCHAIN_VARIANT, 'zcc');
+  assert.equal(strict.toolchain.variant, '');
+  assert.match(strict.errors.HPM_SDK_TOOLCHAIN_VARIANT, /ZCC/);
+  assert.match(strict.errors.HPM_SDK_TOOLCHAIN_VARIANT, /GCC/);
+  assert.match(strict.errors.HPM_SDK_TOOLCHAIN_VARIANT, /下载安装/);
+  assert.match(strict.errors.HPM_SDK_TOOLCHAIN_VARIANT, /兆松科技/);
+
+  const loose = await validateEnvironment({ ...values, HPM_SDK_TOOLCHAIN_VARIANT: 'zcc' }, { workspaceRoot: root, execute: false });
+  assert.equal(loose.valid, true);
+  assert.equal(loose.values.HPM_SDK_TOOLCHAIN_VARIANT, 'gcc');
+});
+
+test('strict variant errors prompt to download the requested toolchain', async t => {
+  const { root, values } = await fixture(t);
+  const andes = await validateEnvironment({ ...values, HPM_SDK_TOOLCHAIN_VARIANT: 'nds-gcc' }, { workspaceRoot: root, execute: false, strictVariant: true });
+  assert.equal(andes.valid, false);
+  assert.equal(andes.values.HPM_SDK_TOOLCHAIN_VARIANT, 'nds-gcc');
+  assert.match(andes.errors.HPM_SDK_TOOLCHAIN_VARIANT, /Andes GCC/);
+  assert.match(andes.errors.HPM_SDK_TOOLCHAIN_VARIANT, /下载安装/);
+  const empty = await validateEnvironment({ ...values, GNURISCV_TOOLCHAIN_PATH: '', HPM_SDK_TOOLCHAIN_VARIANT: 'zcc' }, { workspaceRoot: root, execute: false, strictVariant: true });
+  assert.equal(empty.valid, false);
+  assert.equal(empty.values.HPM_SDK_TOOLCHAIN_VARIANT, 'zcc');
+  assert.match(empty.errors.GNURISCV_TOOLCHAIN_PATH, /ZCC/);
+  assert.match(empty.errors.GNURISCV_TOOLCHAIN_PATH, /下载安装/);
+});
+
+test('a strict variant still accepts a directory that contains the requested compiler', async t => {
+  const { root, values, file, suffix } = await fixture(t);
+  await file('zcc/bin/zcc' + suffix);
+  const result = await validateEnvironment({ ...values, GNURISCV_TOOLCHAIN_PATH: path.join(root, 'zcc'), HPM_SDK_TOOLCHAIN_VARIANT: 'zcc' }, { workspaceRoot: root, execute: false, strictVariant: true });
+  assert.equal(result.valid, true, JSON.stringify(result.errors));
+  assert.equal(result.values.HPM_SDK_TOOLCHAIN_VARIANT, 'zcc');
+  assert.equal(result.values.GNURISCV_TOOLCHAIN_PATH, path.join(root, 'zcc'));
+});

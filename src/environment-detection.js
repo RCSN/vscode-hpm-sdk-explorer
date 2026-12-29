@@ -8,7 +8,8 @@ const os = require('node:os');
 const { execFile } = require('node:child_process');
 const { resolveExecutable, TOOL_NAMES, FIELDS, compilerName } = require('./environment');
 const { slash } = require('./catalog');
-const { inspectToolchain, VARIANTS } = require('./toolchains');
+const { inspectToolchain, VARIANTS, downloadHint } = require('./toolchains');
+const { findToolchainForVariant } = require('./toolchain-search');
 
 const normalize = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
 const unique = values => [...new Map(values.filter(Boolean).map(value => [normalize(value), path.resolve(value)])).values()];
@@ -72,7 +73,7 @@ async function findEnvironmentPackages({ hints = [], roots, maxDepth = 3, maxDir
   return { packages: [...found.values()].sort((a, b) => a.localeCompare(b)), limited: queue.length > 0, scanned };
 }
 
-async function discoverEnvironment({ fallback = {}, pinned = {}, workspaceRoot = process.cwd(), environment = process.env, triplet = 'riscv32-unknown-elf', hints = [], roots, packages: knownPackages, packageRoot = '', preferPackage = false, signal } = {}) {
+async function discoverEnvironment({ fallback = {}, pinned = {}, workspaceRoot = process.cwd(), environment = process.env, triplet = 'riscv32-unknown-elf', hints = [], roots, packages: knownPackages, packageRoot = '', preferPackage = false, strictVariant = false, signal } = {}) {
   const values = Object.fromEntries(FIELDS.map(key => [key, String(fallback[key] || '')]));
   const errors = {};
   const resolved = {};
@@ -80,8 +81,13 @@ async function discoverEnvironment({ fallback = {}, pinned = {}, workspaceRoot =
   const options = { workspaceRoot, environment };
   const validSdk = await sdk(values.HPM_SDK_BASE);
   if (validSdk) resolved.HPM_SDK_BASE = slash(path.resolve(values.HPM_SDK_BASE));
-  const selectedToolchain = await inspectToolchain(values.GNURISCV_TOOLCHAIN_PATH, { preferred: variant, triplet, workspaceRoot, environment });
+  let selectedToolchain = await inspectToolchain(values.GNURISCV_TOOLCHAIN_PATH, { preferred: variant, triplet, workspaceRoot, environment, strict: strictVariant });
+  if (!selectedToolchain.variant && strictVariant) {
+    const found = await findToolchainForVariant(variant, { values, workspaceRoot, environment, triplet });
+    if (found) selectedToolchain = found;
+  }
   if (selectedToolchain.variant) { resolved.GNURISCV_TOOLCHAIN_PATH = slash(selectedToolchain.root); variant = selectedToolchain.variant; values.HPM_SDK_TOOLCHAIN_VARIANT = variant; }
+  else if (strictVariant && selectedToolchain.candidates.length) errors.HPM_SDK_TOOLCHAIN_VARIANT = selectedToolchain.error;
   await Promise.all(Object.entries(TOOL_NAMES).map(async ([key, names]) => { resolved[key] = await resolveExecutable(values[key], names, options); }));
   const search = knownPackages ? { packages: knownPackages, limited: false } : await findEnvironmentPackages({ hints: [...hints, workspaceRoot, ...Object.values(resolved).filter(Boolean)], roots, signal });
   const packages = search.packages;
@@ -121,9 +127,10 @@ async function discoverEnvironment({ fallback = {}, pinned = {}, workspaceRoot =
     }
     if (!values.GNURISCV_TOOLCHAIN_PATH && (!pinned.GNURISCV_TOOLCHAIN_PATH || preferPackage)) {
       const matching = toolchainCandidates.filter(item => item.variant === variant);
-      const candidates = matching.length ? matching : toolchainCandidates;
+      const candidates = matching.length ? matching : (strictVariant ? [] : toolchainCandidates);
       if (candidates.length === 1) { values.GNURISCV_TOOLCHAIN_PATH = candidates[0].path; values.HPM_SDK_TOOLCHAIN_VARIANT = candidates[0].variant; sources.GNURISCV_TOOLCHAIN_PATH = 'package'; }
       else if (candidates.length > 1) errors.GNURISCV_TOOLCHAIN_PATH = t("检测到多个工具链，请选择要使用的工具链目录。");
+      else if (strictVariant && toolchainCandidates.length) errors.HPM_SDK_TOOLCHAIN_VARIANT = downloadHint(variant, { packaged: true });
     }
     const tools = await children(path.join(packageRoot, 'tools'));
     await Promise.all(Object.entries(TOOL_NAMES).map(async ([key, names]) => {
