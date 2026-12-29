@@ -13,8 +13,9 @@ HPM SDK Explorer 是面向 [HPMicro HPM SDK](https://github.com/hpmicro/hpm_sdk)
 ### 主要功能
 
 - 搜索、收藏和快速切换 SDK 示例，按当前开发板隐藏明确不支持的示例。
-- 从状态栏选择示例、开发板、`HPM_BUILD_TYPE` 和 Debug/Release。
+- 从状态栏选择示例、开发板、`HPM_BUILD_TYPE`、Debug/Release 和编译器（GCC / ZCC / Andes GCC / Andes LLVM）。
 - 自动检测 SDK 环境包，配置 GCC、ZCC 或 Andes 工具链及构建工具。
+- 依赖插件（CMake Tools、Cortex-Debug）缺失时自动安装；GCC 工具链、CMake、Ninja、OpenOCD 可按当前平台自动下载，安装目录由用户选择。
 - 所有示例统一使用所选 SDK 根目录下的 `build`，相同配置支持增量构建。
 - 按板卡信息更新芯片型号、OpenOCD 脚本、SVD、ELF 和 GDB 路径。
 - 支持 J-Link、CMSIS-DAP、FT2232、nds_aice_micro 和自定义调试接口。
@@ -30,7 +31,7 @@ HPM SDK Explorer 是面向 [HPMicro HPM SDK](https://github.com/hpmicro/hpm_sdk)
 | [Cortex-Debug](https://marketplace.visualstudio.com/items?itemName=marus25.cortex-debug) | `marus25.cortex-debug` | **使用生成的调试配置时需要** | 提供 `cortex-debug` 调试类型，对接 GDB 和探针服务端 |
 | [C/C++](https://marketplace.visualstudio.com/items?itemName=ms-vscode.cpptools) | `ms-vscode.cpptools` | 可选 | 提供 C/C++ 代码补全、导航等编辑功能 |
 
-本扩展当前不会自动批量安装这些插件。请在扩展面板中搜索扩展 ID 并安装；缺少 CMake Tools 或 Cortex-Debug 时，对应配置页面也提供安装按钮，需要用户点击。
+缺少 CMake Tools 或 Cortex-Debug 时，扩展会在环境检测阶段尝试自动从扩展市场安装，也可以点击环境配置页面的“安装依赖插件”手动触发；自动安装失败时仍可手动安装。C/C++ 为可选插件，需要自行安装。
 
 调试还需要支持目标 HPM 芯片的 RISC-V GDB，以及对应的 OpenOCD 或 J-Link 服务端。生成的配置使用 `cortex-debug` 类型；请使用与你的 HPM SDK、板卡和调试工具兼容的调试扩展版本。
 
@@ -49,10 +50,22 @@ sdk_env*/
 
 安装前述必需插件后，使用 VS Code 的“文件 → 打开文件夹”，选择环境包内的 **`hpm_sdk`** 目录（其中包含 `boards`、`samples` 和 `cmake`）。插件会自动检测并选择该环境包中的工具；环境完整且验证通过后自动保存，通常无需逐项填写路径。存在多个候选项或工具缺失时，再按环境配置页面的提示选择或补齐。
 
+### Linux / macOS 环境获取
+
+Linux 和 macOS 没有现成的 `sdk_env` 完整包，可先克隆 HPM SDK，再由插件自动下载工具：
+
+1. 克隆 [HPM SDK](https://github.com/hpmicro/hpm_sdk)，用 VS Code 打开 `hpm_sdk` 目录。
+2. 打开 **HPM_SDK环境配置** 页面，点击 **“下载缺失工具”**（或在对应行点击 **“下载安装”**）。
+3. 弹窗会给出默认安装目录（`~/hpm-sdk-tools/<工具>`），可修改为任意空目录或尚不存在的目录；确认后自动下载、解压并验证。
+4. 可自动下载的工具：OpenOCD（`hpmicro/riscv-openocd`）、CMake（`Kitware/CMake`）、Ninja（`ninja-build/ninja`），均按当前操作系统和架构选择对应的官方发布包。工具链按 `HPM_SDK_TOOLCHAIN_VARIANT` 选择：`gcc` 下载 HPMicro GCC（`hpmicro/riscv-gnu-toolchain`），`nds-gcc` / `nds-llvm` 下载 Andes Development Kit（`andestech/Andes-Development-Kit`，Windows/Linux，解压需要系统 tar 支持 xz）。`zcc` 通过兆松科技公开产品接口获取当前系统（Windows / Linux x64）的最新安装器，下载后以 `--no-env` 方式自动安装到你选择的目录（默认 `~/hpm-sdk-tools/zcc`，Product Manager 放在同级 `terapines` 目录）；如果本机已通过 Terapines Installer 安装过 ZCC，会直接复用已安装路径；其他平台会打开兆松科技官网下载页面。
+5. `PYTHON3` 使用系统 Python 3，并按上文要求安装 PyYAML（例如 `sudo apt install python3-yaml`）。
+
+Linux 下使用 USB 调试接口时，可能还需要为 OpenOCD 配置 udev 规则，以便普通用户访问调试器。
+
 ### 安装与快速开始
 
 1. 在 VS Code 扩展面板（`Ctrl+Shift+X`）搜索 **HPM SDK Explorer** 并安装。
-2. 安装上表中需要的插件。Windows 用户下载并解压上述 `sdk_env` 完整环境包，其他环境准备相应平台的 SDK 和工具。
+2. 安装上表中需要的插件（CMake Tools、Cortex-Debug 缺失时插件会自动安装）。Windows 用户下载并解压上述 `sdk_env` 完整环境包；Linux/macOS 用户可打开 SDK 后在环境配置页面自动下载所需工具。
 3. 使用“文件 → 打开文件夹”打开环境包中的 **`hpm_sdk`** 作为工作区，信任工作区，然后点击活动栏中的 **HPM SDK Explorer** 图标。
 4. 等待插件自动检测、选择并验证环境，全部通过后自动保存。只有存在多个候选项或缺项时，才需要打开 **HPM_SDK环境配置** 处理提示。
 5. 环境就绪后，选择开发板、示例、运行模式及 Debug/Release，点击“配置并编译”。
@@ -61,7 +74,7 @@ sdk_env*/
 
 ### SDK 环境配置
 
-本扩展本身不包含 SDK、编译器或构建工具。Windows 用户使用上述 `sdk_env` 完整环境包即可获得 SDK 和配套工具，通常无需逐项安装；自动检测优先从同一个 `sdk_env*` 下的 `toolchains` 和 `tools` 查找工具，缺项再从已有配置、构建缓存及 PATH 查找。
+本扩展本身不包含 SDK、编译器或构建工具。Windows 用户使用上述 `sdk_env` 完整环境包即可获得 SDK 和配套工具，通常无需逐项安装；Linux/macOS 用户可使用环境配置页面的“下载安装”或“下载缺失工具”获取工具。自动检测优先从同一个 `sdk_env*` 下的 `toolchains` 和 `tools` 查找工具，缺项再从已有配置、构建缓存及 PATH 查找。
 
 | 环境项 | 填写内容 |
 | --- | --- |
@@ -75,6 +88,8 @@ sdk_env*/
 
 选择工具链目录后，按实际编译器自动识别类型；该类型也必须被当前 SDK 支持。根目录、`bin` 目录或编译器文件均可用于工具链识别。
 
+手动切换 `HPM_SDK_TOOLCHAIN_VARIANT` 时会保留你的选择，并自动搜索本机已安装的对应工具链：依次检查 PATH、当前工具链的同级目录、CMake / Ninja / OpenOCD 所在工具目录以及工作区 / SDK 的上级目录；找到后会自动切换 `GNURISCV_TOOLCHAIN_PATH` 并保存。确实没有安装时才会提示下载对应工具链（点击 `GNURISCV_TOOLCHAIN_PATH` 一行的“下载安装”，`zcc` 在 Windows / Linux x64 上可直接自动下载安装，其他平台会打开兆松科技官网；GCC / Andes 可直接自动下载）。更换工具链目录（手动输入、浏览或下载）时仍会按目录中的编译器自动识别类型。 状态栏的“编译器”入口提供同样的切换能力：点击后可直接选择 GCC、ZCC、Andes GCC 或 Andes LLVM。
+
 七项全部通过验证后才保存，不会把缺项或无效配置部分写入。当前版本即使使用 J-Link，也需要补齐环境表中的 OpenOCD 项。调试所需的 J-Link 服务端和 GDB 可在“调试配置”的高级选项中指定。
 
 手动修改的字段会被记住，再次检测或重启后保留。重新选择环境包时，会刷新对应工具路径，并保留当前 SDK 选择。自动检测和保存环境不会运行 CMake 构建或启动调试。
@@ -84,6 +99,14 @@ sdk_env*/
 ```text
 python -m pip install PyYAML
 ```
+
+Linux 上也可以直接安装系统包（例如 `sudo apt install python3-yaml`）。
+
+缺少的工具（工具链、CMake、Ninja、OpenOCD）可在对应行点击“下载安装”，或在页面顶部点击“下载缺失工具”批量下载；已经配置好且验证通过的工具不会显示“下载安装”按钮。下载前会提示安装目录，默认位于 `~/hpm-sdk-tools`，可改成任意空目录或尚未创建的目录。工具链下载按当前选择的 `HPM_SDK_TOOLCHAIN_VARIANT` 区分 GCC / Andes / ZCC：选择 `zcc` 时会从兆松科技公开接口获取 Windows / Linux x64 安装器并自动安装（已安装过 ZCC 时直接复用其路径，其他平台打开兆松科技官网）。其他工具下载来源为各工具官方 GitHub Releases，安装完成后会自动填入并验证对应字段。
+
+在 Windows 上，`ast-v5_4_1` 的 Andes 工具链（`nds-gcc` / `nds-llvm`）、HPMicro GCC 与 ZCC 中的编译器只依赖 Windows 系统库，无需额外运行库；仅 `riscv32-elf-gdb-python.exe` 需要单独的 `python310.dll`（插件校验和正常构建不使用它）。如果使用旧版 Andes 工具链并提示缺少 `cygwin1.dll` / `cygncursesw-10.dll`，请在同一 [Andes-Development-Kit 发布页](https://github.com/andestech/Andes-Development-Kit/releases) 下载配套的运行库包并解压，把其中的运行库目录加入系统 `PATH`。
+
+在 Linux 上，预编译的 OpenOCD 等工具依赖部分系统共享库（例如 `libhidapi-hidraw.so.0`）。下载或验证时如果提示 `error while loading shared libraries`，插件会尝试用系统 `apt-get` 获取对应的 Ubuntu/Debian 软件包，把 `.so` 放到工具目录的 `lib` 下并生成启动脚本（无需 root 权限）；修复失败时错误信息会给出 `sudo apt install <包名>` 的提示。
 
 ### 选择示例与构建
 
@@ -148,7 +171,7 @@ python -m pip install PyYAML
 - 调试配置备份：`.vscode/hpm-explorer.launch-backup.<时间>.<标识>.jsonc`。
 - 从“构建目录与工具”或命令面板执行“恢复接管前的 CMake 设置”，可恢复插件管理的设置项。
 
-多个工作区文件夹时可选择 SDK 所在文件夹，工程设置写入所选文件夹；CMake Tools 的窗口级选项按工作区作用域管理。工作区必须受信任；虚拟工作区不受支持。当前主要验证环境为 Windows 桌面版 VS Code。
+多个工作区文件夹时可选择 SDK 所在文件夹，工程设置写入所选文件夹；CMake Tools 的窗口级选项按工作区作用域管理。工作区必须受信任；虚拟工作区不受支持。Windows 与 Linux 桌面版 VS Code 均受支持；macOS 可选择已安装的工具或手动填写路径。
 
 ### 源码开发
 
@@ -173,7 +196,7 @@ npm test
 npm run package
 ```
 
-当前打包脚本依赖 Windows PowerShell。普通用户从 Marketplace 安装即可，不需要执行这些开发命令。
+Windows 使用 PowerShell 脚本；Linux / macOS 可执行 `python3 scripts/package.py`（或 `npm run package:py`），无需联网即可在 `dist/` 生成 `.vsix`。生成后可执行 `code --install-extension dist/hpm-sdk-explorer-<版本>.vsix` 离线导入。普通用户从 Marketplace 安装即可，不需要执行这些开发命令。
 
 ### 问题反馈与许可
 
@@ -194,8 +217,9 @@ HPM SDK Explorer is a VS Code extension for the [HPMicro HPM SDK](https://github
 ### Features
 
 - Search, favorite and switch SDK examples; hide examples explicitly unsupported by the selected board.
-- Select the example, board, `HPM_BUILD_TYPE` and Debug/Release from the status bar.
+- Select the example, board, `HPM_BUILD_TYPE`, Debug/Release and compiler (GCC / ZCC / Andes GCC / Andes LLVM) from the status bar.
 - Detect SDK environment packages and configure GCC, ZCC or Andes toolchains and build tools.
+- Install missing extension dependencies (CMake Tools, Cortex-Debug) automatically, and download the GCC toolchain, CMake, Ninja and OpenOCD for the current platform into a directory you choose.
 - Share one `build` directory under the selected SDK, with incremental builds for unchanged configurations.
 - Update device information, OpenOCD scripts, SVD, ELF and GDB paths from board metadata.
 - Use J-Link, CMSIS-DAP, FT2232, nds_aice_micro or custom debug interfaces.
@@ -211,7 +235,7 @@ Use **VS Code 1.88 or later** and install the extensions needed for your workflo
 | [Cortex-Debug](https://marketplace.visualstudio.com/items?itemName=marus25.cortex-debug) | `marus25.cortex-debug` | **Required to use the generated debug profiles** | Provides the `cortex-debug` debug type and connects to GDB and probe servers |
 | [C/C++](https://marketplace.visualstudio.com/items?itemName=ms-vscode.cpptools) | `ms-vscode.cpptools` | Optional | Provides C/C++ code completion, navigation and editing features |
 
-These extensions are not installed automatically as a bundle. Search for their extension IDs in the Extensions view and install them. The environment and debug configuration pages also offer installation buttons when CMake Tools or Cortex-Debug is missing; you need to click those buttons.
+When CMake Tools or Cortex-Debug is missing, the extension tries to install it from the extension gallery during environment detection; you can also click **Install Extension Dependencies** on the environment page. If automatic installation fails, install it manually from the Extensions view. C/C++ is optional and must be installed separately.
 
 Hardware debugging also requires a RISC-V GDB and an OpenOCD or J-Link server that support your target HPM device. Generated profiles use the `cortex-debug` type; use a debugger extension version compatible with your HPM SDK, board and debug tools.
 
@@ -230,10 +254,22 @@ sdk_env*/
 
 After installing the required extensions above, use **File → Open Folder** in VS Code and select **`hpm_sdk`** inside the environment package (containing `boards`, `samples` and `cmake`). The extension detects and selects tools from that package automatically, then saves the environment once all checks pass. You normally do not need to enter each path manually. If several candidates are found or a tool is missing, follow the environment page prompts to select or complete the required items.
 
+### Linux and macOS environment
+
+Linux and macOS do not have a complete `sdk_env` package, so clone the HPM SDK first and let the extension download the tools:
+
+1. Clone the [HPM SDK](https://github.com/hpmicro/hpm_sdk) and open the `hpm_sdk` folder in VS Code.
+2. Open the **HPM_SDK Environment** page and click **Download Missing Tools** (or **Download** on a single row).
+3. The prompt shows the default install directory (`~/hpm-sdk-tools/<tool>`); change it to any empty or not-yet-created directory. The tool is downloaded, extracted and validated automatically.
+4. Downloadable tools: OpenOCD (`hpmicro/riscv-openocd`), CMake (`Kitware/CMake`) and Ninja (`ninja-build/ninja`), using the official release for your operating system and architecture. The toolchain download follows `HPM_SDK_TOOLCHAIN_VARIANT`: `gcc` uses the HPMicro GCC (`hpmicro/riscv-gnu-toolchain`), while `nds-gcc` and `nds-llvm` use the Andes Development Kit (`andestech/Andes-Development-Kit`, Windows/Linux, requires a system tar with xz support). `zcc` is provided by Terapines; clicking Download opens the vendor page and you select the directory after installing it.
+5. `PYTHON3` uses the system Python 3; install PyYAML as described above (for example `sudo apt install python3-yaml`).
+
+On Linux, USB debug probes may also require OpenOCD udev rules so a regular user can access the debugger.
+
 ### Install and get started
 
 1. Open the VS Code Extensions view (`Ctrl+Shift+X`), search for **HPM SDK Explorer** and install it.
-2. Install the required extensions above. On Windows, download and extract the complete `sdk_env` package described above; on other platforms, prepare the SDK and tools for that platform.
+2. Install the required extensions above (missing CMake Tools or Cortex-Debug are installed automatically). On Windows, download and extract the complete `sdk_env` package described above; on Linux or macOS, open the SDK and download the tools from the environment page.
 3. Use **File → Open Folder** to open **`hpm_sdk`** inside the package as your workspace, trust it and select the **HPM SDK Explorer** activity bar icon.
 4. Wait for automatic environment detection, selection and validation. Valid settings are saved automatically. Open **HPM_SDK Environment** only if multiple candidates or missing items need your attention.
 5. Once the environment is ready, select a board, example, memory mode and Debug/Release, then click **Configure and Build**.
@@ -242,7 +278,7 @@ A Marketplace installation is ready to use without downloading the source or bui
 
 ### SDK environment
 
-The extension itself does not bundle the SDK, compiler or build tools. On Windows, the complete `sdk_env` package above provides the SDK and matching tools, so you normally do not need to install each component separately. Detection first looks in `toolchains` and `tools` under one `sdk_env*` package, then checks existing settings, the build cache and PATH for missing tools.
+The extension itself does not bundle the SDK, compiler or build tools. On Windows, the complete `sdk_env` package above provides the SDK and matching tools, so you normally do not need to install each component separately; on Linux and macOS, use **Download** or **Download Missing Tools** on the environment page. Detection first looks in `toolchains` and `tools` under one `sdk_env*` package, then checks existing settings, the build cache and PATH for missing tools.
 
 | Field | Value |
 | --- | --- |
@@ -256,6 +292,8 @@ The extension itself does not bundle the SDK, compiler or build tools. On Window
 
 The toolchain type is detected from its compiler and must also be supported by the selected SDK. You can select the toolchain root, its `bin` directory or a compiler executable.
 
+Manually switching `HPM_SDK_TOOLCHAIN_VARIANT` keeps your choice and automatically searches for an installed matching toolchain, checking PATH, siblings of the current toolchain, tool directories beside CMake / Ninja / OpenOCD, and parent workspace / SDK folders; when found, `GNURISCV_TOOLCHAIN_PATH` is switched and saved automatically. Only when no matching toolchain is installed does the page prompt you to download it (click Download on the `GNURISCV_TOOLCHAIN_PATH` row: `zcc` downloads and installs automatically on Windows / Linux x64 and opens the Terapines website elsewhere, while GCC and Andes can be downloaded automatically). Selecting a different toolchain directory (typing, browsing or downloading) still detects the type from its compiler. The Compiler entry in the status bar offers the same switching: click it to choose GCC, ZCC, Andes GCC or Andes LLVM directly.
+
 All seven fields must pass validation before saving; incomplete or invalid settings are not partially written. The current version requires the OpenOCD environment field even when using J-Link. Specify a J-Link server executable and GDB in the advanced debug settings when needed.
 
 Fields you change manually are remembered across detection and restarts. Selecting another environment package refreshes its tool paths while keeping the selected SDK. Automatic environment detection and saving do not configure/build the project or start a debug session.
@@ -265,6 +303,14 @@ If PyYAML is missing, install it using **the same Python interpreter selected in
 ```text
 python -m pip install PyYAML
 ```
+
+On Linux you can also install the system package (for example `sudo apt install python3-yaml`).
+
+Missing tools (toolchain, CMake, Ninja, OpenOCD) can be downloaded with **Download** on their row, or all at once with **Download Missing Tools**. A prompt asks where to install them; the default is `~/hpm-sdk-tools`, and any empty or not-yet-created directory can be used. The toolchain download follows the selected `HPM_SDK_TOOLCHAIN_VARIANT` (GCC or Andes); with `zcc`, the Terapines download page is opened instead. Downloads come from the official GitHub releases, and the installed path is filled in and validated automatically.
+
+On Windows, the compilers in the `ast-v5_4_1` Andes toolchain (`nds-gcc` / `nds-llvm`), HPMicro GCC and ZCC only depend on Windows system libraries and need no extra runtime; only `riscv32-elf-gdb-python.exe` needs a separate `python310.dll` (not used by validation or regular builds). If you use an older Andes toolchain and validation/build reports missing `cygwin1.dll` / `cygncursesw-10.dll`, download the matching support package from the same [Andes-Development-Kit releases page](https://github.com/andestech/Andes-Development-Kit/releases), extract it and add its library directory to `PATH`.
+
+On Linux, the prebuilt OpenOCD and other tools link against some system libraries (for example `libhidapi-hidraw.so.0`). When downloading or validating reports `error while loading shared libraries`, the extension tries to fetch the matching Ubuntu/Debian package with the system `apt-get`, puts the `.so` files into the tool's `lib` directory and creates a launcher script (no root privileges needed). If the repair fails, the error message includes a `sudo apt install <package>` hint.
 
 ### Examples and builds
 
@@ -329,7 +375,7 @@ Saving the environment or applying a selection writes the required CMake/SDK set
 - Debug configuration backup: `.vscode/hpm-explorer.launch-backup.<time>.<id>.jsonc`.
 - Use **Restore Original CMake Settings** under **Build Directory and Tools** or in the Command Palette to restore extension-managed settings.
 
-In a multi-root workspace, select the SDK folder; project settings are scoped to that folder, while window-level CMake Tools options use workspace scope. Workspaces must be trusted. Virtual workspaces are not supported. Windows desktop VS Code is the primary validation environment.
+In a multi-root workspace, select the SDK folder; project settings are scoped to that folder, while window-level CMake Tools options use workspace scope. Workspaces must be trusted. Virtual workspaces are not supported. Windows and Linux desktop VS Code are supported; on macOS select installed tools or enter their paths manually.
 
 ### Source development
 
@@ -354,7 +400,7 @@ To create a local package using the repository script:
 npm run package
 ```
 
-The current packaging script requires Windows PowerShell. Marketplace users do not need to run these development commands.
+Windows uses the PowerShell script; on Linux and macOS run `python3 scripts/package.py` (or `npm run package:py`) to build `dist/*.vsix` offline, then install it with `code --install-extension dist/hpm-sdk-explorer-<version>.vsix`. Marketplace users do not need to run these development commands.
 
 ### Feedback and license
 
