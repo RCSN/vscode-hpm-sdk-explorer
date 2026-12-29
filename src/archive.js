@@ -7,6 +7,7 @@ const zlib = require('node:zlib');
 const { execFile } = require('node:child_process');
 const { pipeline } = require('node:stream/promises');
 const { t } = require('./i18n');
+const { decompressXz } = require('./xz');
 
 // Toolchain archives are large. Everything here streams to disk instead of
 // buffering whole members, and rejects names that would escape the destination.
@@ -175,12 +176,8 @@ function parsePax(buffer) {
 
 const padding = size => (512 - (size % 512)) % 512;
 
-async function extractTarGz(archive, destination, { onProgress } = {}) {
-  const source = fs.createReadStream(archive);
-  const gunzip = zlib.createGunzip();
-  source.on('error', error => gunzip.destroy(error));
-  source.pipe(gunzip);
-  const reader = new ByteReader(gunzip);
+async function extractTarStream(readerSource, destination, { onProgress } = {}) {
+  const reader = new ByteReader(readerSource);
   let pendingName = '';
   let pendingLink = '';
   let pendingPax = null;
@@ -272,6 +269,19 @@ async function extractTarGz(archive, destination, { onProgress } = {}) {
       await fsp.link(sourceFile, target).catch(async () => { await fsp.copyFile(sourceFile, target).catch(() => {}); });
     }
   } finally {
+    if (typeof readerSource.destroy === 'function') readerSource.destroy();
+    else if (typeof readerSource.return === 'function') await readerSource.return().catch(() => {});
+  }
+}
+
+async function extractTarGz(archive, destination, options = {}) {
+  const source = fs.createReadStream(archive);
+  const gunzip = zlib.createGunzip();
+  source.on('error', error => gunzip.destroy(error));
+  source.pipe(gunzip);
+  try {
+    await extractTarStream(gunzip, destination, options);
+  } finally {
     gunzip.destroy();
     source.destroy();
   }
@@ -301,22 +311,14 @@ function runTarProcess(executable, args, timeout) {
   });
 }
 
-function tarCandidates() {
-  const candidates = [];
-  if (process.env.HPM_SDK_TAR) candidates.push(process.env.HPM_SDK_TAR);
-  if (process.platform === 'win32') {
-    if (process.env.SystemRoot) candidates.push(path.join(process.env.SystemRoot, 'System32', 'tar.exe'));
-    candidates.push('tar.exe', 'tar');
-  } else candidates.push('tar');
-  return [...new Set(candidates.filter(Boolean))];
-}
-
-// Node has no built-in xz decoder, so .txz/.tar.xz members are delegated to the
-// system tar (bsdtar on Windows 10+, GNU/bsdtar on Linux and macOS). Entry names
-// are validated before extraction so nothing can land outside the destination.
-async function extractTarXz(archive, destination, { onProgress } = {}) {
+// GNU/bsdtar on Linux and macOS is much faster than a JavaScript decoder, so
+// use it when it can handle xz. Windows' bundled bsdtar lacks liblzma and fails
+// with `unable to run program "xz -d -qq"`, so Windows always uses the built-in
+// decoder below (which also serves as the fallback elsewhere).
+async function extractTarXzWithSystemTar(archive, destination, { onProgress } = {}) {
+  const candidates = [...new Set([process.env.HPM_SDK_TAR, 'tar'].filter(Boolean))];
   let lastError;
-  for (const executable of tarCandidates()) {
+  for (const executable of candidates) {
     for (const compressionFlag of ['', 'J']) {
       let listing;
       try { listing = await runTarProcess(executable, [`-t${compressionFlag}f`, archive], 120000); }
@@ -332,8 +334,22 @@ async function extractTarXz(archive, destination, { onProgress } = {}) {
       return;
     }
   }
-  const detail = lastError?.message ? ` (${lastError.message.slice(0, 200)})` : '';
-  throw new Error(t("无法使用系统 tar 解压 {0}{1}。请安装 xz 工具，或手动解压后选择目录。", path.basename(archive), detail));
+  throw lastError || new Error('tar is not available');
+}
+
+// .txz/.tar.xz fallback uses the in-process XZ decoder so Windows does not
+// depend on an xz binary that the bundled bsdtar cannot run. Entry names are
+// validated before extraction so nothing can land outside the destination.
+async function extractTarXz(archive, destination, options = {}) {
+  if (process.platform !== 'win32') {
+    try { await extractTarXzWithSystemTar(archive, destination, options); return; }
+    catch (error) { if (/escapes the destination|absolute path/.test(error.message)) throw error; }
+  }
+  try {
+    await extractTarStream(decompressXz(archive, options), destination, options);
+  } catch (error) {
+    throw new Error(t("无法解压 {0}：{1}", path.basename(archive), error.message || String(error)));
+  }
 }
 
 async function extractArchive(archive, destination, options = {}) {

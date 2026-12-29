@@ -470,7 +470,7 @@
   "自动安装依赖插件 {0} 失败：{1}": "Failed to install extension dependency {0}: {1}",
   "正在解压 {0}…": "Extracting {0}…",
   "当前平台（{0}）没有可自动下载的 Andes 工具链，请从 {1} 下载后解压，再点击“…”选择工具链目录。": "This platform ({0}) has no automatic Andes toolchain download. Download it from {1}, extract it, and click “…” to select the toolchain directory.",
-  "无法使用系统 tar 解压 {0}{1}。请安装 xz 工具，或手动解压后选择目录。": "The system tar could not extract {0}{1}. Install xz or extract it manually and select the directory.",
+  "无法解压 {0}：{1}": "Failed to extract {0}: {1}",
   "Andes 工具链": "Andes Toolchain",
   "缺少系统库：{0}。Ubuntu/Debian 可执行：sudo apt install {1}": "Missing system libraries: {0}. On Ubuntu/Debian run: sudo apt install {1}",
   "缺少系统库：{0}。": "Missing system libraries: {0}.",

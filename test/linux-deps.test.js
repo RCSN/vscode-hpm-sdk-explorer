@@ -93,7 +93,7 @@ test('missing Linux libraries are downloaded beside the binary and a wrapper mak
   assert.match(wrapper, /LD_LIBRARY_PATH="\$here\/\.\.\/lib/);
   assert.match(wrapper, /exec "\$here\/openocd\.bin" "\$@"/);
   assert.equal(await fs.readFile(`${binary}.bin`, 'utf8'), 'elf-binary-content');
-  assert.ok((await fs.stat(binary)).mode & 0o111);
+  if (process.platform !== 'win32') assert.ok((await fs.stat(binary)).mode & 0o111);
 
   const libDir = path.join(root, 'local', 'lib');
   assert.equal(await fs.readFile(path.join(libDir, 'libhidapi-hidraw.so.0.0.0'), 'utf8'), 'library');

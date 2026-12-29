@@ -81,8 +81,9 @@ async function missingLibraries(binary, { environment = process.env, execute = r
 }
 
 function libraryDir(binary) {
-  const directory = path.dirname(binary);
-  return path.basename(directory) === 'bin' ? path.join(path.dirname(directory), 'lib') : path.join(directory, 'lib');
+  const paths = String(binary).startsWith('/') ? path.posix : path;
+  const directory = paths.dirname(binary);
+  return paths.basename(directory) === 'bin' ? paths.join(paths.dirname(directory), 'lib') : paths.join(directory, 'lib');
 }
 
 async function copyLibraries(source, destination) {

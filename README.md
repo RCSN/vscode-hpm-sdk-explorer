@@ -57,7 +57,7 @@ Linux 和 macOS 没有现成的 `sdk_env` 完整包，可先克隆 HPM SDK，再
 1. 克隆 [HPM SDK](https://github.com/hpmicro/hpm_sdk)，用 VS Code 打开 `hpm_sdk` 目录。
 2. 打开 **HPM_SDK环境配置** 页面，点击 **“下载缺失工具”**（或在对应行点击 **“下载安装”**）。
 3. 弹窗会给出默认安装目录（`~/hpm-sdk-tools/<工具>`），可修改为任意空目录或尚不存在的目录；确认后自动下载、解压并验证。
-4. 可自动下载的工具：OpenOCD（`hpmicro/riscv-openocd`）、CMake（`Kitware/CMake`）、Ninja（`ninja-build/ninja`），均按当前操作系统和架构选择对应的官方发布包。工具链按 `HPM_SDK_TOOLCHAIN_VARIANT` 选择：`gcc` 下载 HPMicro GCC（`hpmicro/riscv-gnu-toolchain`），`nds-gcc` / `nds-llvm` 下载 Andes Development Kit（`andestech/Andes-Development-Kit`，Windows/Linux，解压需要系统 tar 支持 xz）。`zcc` 通过兆松科技公开产品接口获取当前系统（Windows / Linux x64）的最新安装器，下载后以 `--no-env` 方式自动安装到你选择的目录（默认 `~/hpm-sdk-tools/zcc`，Product Manager 放在同级 `terapines` 目录）；如果本机已通过 Terapines Installer 安装过 ZCC，会直接复用已安装路径；其他平台会打开兆松科技官网下载页面。
+4. 可自动下载的工具：OpenOCD（`hpmicro/riscv-openocd`）、CMake（`Kitware/CMake`）、Ninja（`ninja-build/ninja`），均按当前操作系统和架构选择对应的官方发布包。工具链按 `HPM_SDK_TOOLCHAIN_VARIANT` 选择：`gcc` 下载 HPMicro GCC（`hpmicro/riscv-gnu-toolchain`），`nds-gcc` / `nds-llvm` 下载 Andes Development Kit（`andestech/Andes-Development-Kit`，Windows/Linux，使用内置 xz 解压，无需系统安装 tar 或 xz 工具）。`zcc` 通过兆松科技公开产品接口获取当前系统（Windows / Linux x64）的最新安装器，下载后以 `--no-env` 方式自动安装到你选择的目录（默认 `~/hpm-sdk-tools/zcc`，Product Manager 放在同级 `terapines` 目录）；如果本机已通过 Terapines Installer 安装过 ZCC，会直接复用已安装路径；其他平台会打开兆松科技官网下载页面。
 5. `PYTHON3` 使用系统 Python 3，并按上文要求安装 PyYAML（例如 `sudo apt install python3-yaml`）。
 
 Linux 下使用 USB 调试接口时，可能还需要为 OpenOCD 配置 udev 规则，以便普通用户访问调试器。
@@ -261,7 +261,7 @@ Linux and macOS do not have a complete `sdk_env` package, so clone the HPM SDK f
 1. Clone the [HPM SDK](https://github.com/hpmicro/hpm_sdk) and open the `hpm_sdk` folder in VS Code.
 2. Open the **HPM_SDK Environment** page and click **Download Missing Tools** (or **Download** on a single row).
 3. The prompt shows the default install directory (`~/hpm-sdk-tools/<tool>`); change it to any empty or not-yet-created directory. The tool is downloaded, extracted and validated automatically.
-4. Downloadable tools: OpenOCD (`hpmicro/riscv-openocd`), CMake (`Kitware/CMake`) and Ninja (`ninja-build/ninja`), using the official release for your operating system and architecture. The toolchain download follows `HPM_SDK_TOOLCHAIN_VARIANT`: `gcc` uses the HPMicro GCC (`hpmicro/riscv-gnu-toolchain`), while `nds-gcc` and `nds-llvm` use the Andes Development Kit (`andestech/Andes-Development-Kit`, Windows/Linux, requires a system tar with xz support). `zcc` is provided by Terapines; clicking Download opens the vendor page and you select the directory after installing it.
+4. Downloadable tools: OpenOCD (`hpmicro/riscv-openocd`), CMake (`Kitware/CMake`) and Ninja (`ninja-build/ninja`), using the official release for your operating system and architecture. The toolchain download follows `HPM_SDK_TOOLCHAIN_VARIANT`: `gcc` uses the HPMicro GCC (`hpmicro/riscv-gnu-toolchain`), while `nds-gcc` and `nds-llvm` use the Andes Development Kit (`andestech/Andes-Development-Kit`, Windows/Linux, extracted with the built-in xz decoder so no external tar or xz tool is needed). `zcc` is provided by Terapines; clicking Download opens the vendor page and you select the directory after installing it.
 5. `PYTHON3` uses the system Python 3; install PyYAML as described above (for example `sudo apt install python3-yaml`).
 
 On Linux, USB debug probes may also require OpenOCD udev rules so a regular user can access the debugger.

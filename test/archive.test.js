@@ -5,6 +5,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { extractArchive, flattenSingleRoot } = require('../src/archive');
+const { decompressXz } = require('../src/xz');
 const { buildTarGz, buildZip } = require('./archive-fixtures');
 
 async function workspace(t) {
@@ -67,48 +68,41 @@ test('flattenSingleRoot ignores archives with several top-level entries', async 
   assert.deepEqual((await fs.readdir(root)).sort(), ['a', 'b']);
 });
 
-const { execFileSync } = require('node:child_process');
+const fixture = name => path.join(__dirname, 'fixtures', name);
 
-function systemTarAvailable() {
-  try { execFileSync('tar', ['--version'], { stdio: 'ignore' }); return true; }
-  catch { return false; }
-}
-
-test('txz extraction delegates to system tar, flattens the root and keeps permissions', async t => {
-  if (!systemTarAvailable()) { t.skip('system tar is not available'); return; }
+test('txz extraction decodes in-process, flattens the root and keeps permissions', async t => {
   const root = await workspace(t);
-  const source = path.join(root, 'source');
-  await fs.mkdir(path.join(source, 'toolchain', 'bin'), { recursive: true });
-  await fs.writeFile(path.join(source, 'toolchain', 'bin', 'riscv32-elf-gcc'), 'gcc fixture');
-  await fs.writeFile(path.join(source, 'toolchain', 'readme.txt'), 'readme');
-  if (process.platform !== 'win32') await fs.chmod(path.join(source, 'toolchain', 'bin', 'riscv32-elf-gcc'), 0o755);
-  const archive = path.join(root, 'toolchain.txz');
-  try { execFileSync('tar', ['-cJf', archive, '-C', source, 'toolchain']); }
-  catch { t.skip('system tar cannot create xz archives'); return; }
   const destination = path.join(root, 'installed');
-  await extractArchive(archive, destination);
-  assert.equal(await fs.readFile(path.join(destination, 'bin', 'riscv32-elf-gcc'), 'utf8'), 'gcc fixture');
-  assert.equal(await fs.readFile(path.join(destination, 'readme.txt'), 'utf8'), 'readme');
-  if (process.platform !== 'win32') assert.ok((await fs.stat(path.join(destination, 'bin', 'riscv32-elf-gcc'))).mode & 0o111);
+  await extractArchive(fixture('toolchain.txz'), destination);
+  const compiler = path.join(destination, 'bin', 'riscv32-elf-gcc');
+  assert.equal(await fs.readFile(compiler, 'utf8'), '#!/bin/sh\necho andes gcc\n');
+  assert.equal(await fs.readFile(path.join(destination, 'readme.txt'), 'utf8'), 'Andes toolchain fixture\n'.repeat(4));
+  assert.equal((await fs.stat(path.join(destination, 'lib', 'data.bin'))).size, 200 * (96 + 30));
+  if (process.platform !== 'win32') {
+    assert.ok((await fs.stat(compiler)).mode & 0o111);
+    assert.equal(await fs.readlink(path.join(destination, 'bin', 'riscv32-unknown-elf-gcc')), 'riscv32-elf-gcc');
+  }
 });
 
 test('txz entries escaping the destination are rejected before extraction', async t => {
-  if (!systemTarAvailable()) { t.skip('system tar is not available'); return; }
   const root = await workspace(t);
-  const source = path.join(root, 'evil-source');
-  await fs.mkdir(source, { recursive: true });
-  await fs.writeFile(path.join(source, 'inside.txt'), 'payload');
-  const archive = path.join(root, 'evil.txz');
-  try { execFileSync('tar', ['-cJf', archive, '-C', source, '--transform=s|inside.txt|../outside.txt|', 'inside.txt']); }
-  catch { t.skip('system tar cannot rewrite member names'); return; }
-  await assert.rejects(extractArchive(archive, path.join(root, 'out')), /escapes the destination/);
+  await assert.rejects(extractArchive(fixture('escape.txz'), path.join(root, 'out')), /escapes the destination/);
   await assert.rejects(fs.access(path.join(root, 'outside.txt')));
 });
 
 test('a corrupt txz archive reports a clear error', async t => {
-  if (!systemTarAvailable()) { t.skip('system tar is not available'); return; }
   const root = await workspace(t);
   const archive = path.join(root, 'broken.txz');
   await fs.writeFile(archive, 'not an archive');
-  await assert.rejects(extractArchive(archive, path.join(root, 'broken')), /tar/);
+  await assert.rejects(extractArchive(archive, path.join(root, 'broken')), /Not a valid xz archive/);
+});
+
+test('the built-in xz decoder streams the tar payload without external tools', async () => {
+  const chunks = [];
+  let progress = 0;
+  for await (const chunk of decompressXz(fixture('toolchain.txz'), { onProgress: value => { progress = value.processed; } })) chunks.push(chunk);
+  const tar = Buffer.concat(chunks);
+  assert.equal(tar.length, 30720);
+  assert.equal(tar.subarray(257, 262).toString(), 'ustar');
+  assert.equal(progress, tar.length);
 });
