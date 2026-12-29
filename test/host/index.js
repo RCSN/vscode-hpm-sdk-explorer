@@ -79,11 +79,13 @@ async function run() {
     const statusText = key => api.getStatus().find(item => item.key === key).text;
     assert.equal(statusText('debugConfiguration'), '$(settings-gear) Debug Configuration');
     assert.equal(statusText('environment'), '$(tools) HPM_SDK Environment');
+    assert.match(statusText('compiler'), /^\$\(code\) Compiler: (GCC|ZCC|Andes GCC|Andes LLVM)$/);
     await api.execute('environment');
     await api.execute('debugConfiguration');
     await api.execute('selectLanguage', { value: 'zh-cn' });
     await waitLanguage('zh-cn');
     assert.equal(statusText('debugConfiguration'), '$(settings-gear) 调试配置');
+    assert.match(statusText('compiler'), /^\$\(code\) 编译器：/);
     assert.equal(await fs.readFile(languageSettings, 'utf8'), settingsBeforeLanguage);
     assert.equal(await fs.readFile(languageLaunch, 'utf8'), launchBeforeLanguage);
     assert.deepEqual(api.getState().selection, selectionBeforeLanguage);

@@ -17,9 +17,11 @@ const { renderHtml } = require('./webview');
 const environmentTools = require('./environment');
 const { EnvironmentView } = require('./environment-view');
 const { EnvironmentSetup } = require('./environment-setup');
-const { inspectToolchain } = require('./toolchains');
+const { LABELS, VARIANTS, inspectToolchain } = require('./toolchains');
 const { DebugView } = require('./debug-view');
 const { pickPath } = require('./path-picker');
+const toolDownloads = require('./tool-downloads');
+const extensions = require('./extensions');
 
 const PREFIX = 'hpmExplorer.';
 const BACKUP_NAME = 'hpm-explorer.settings-backup.json';
@@ -97,6 +99,7 @@ class Explorer {
       },
       checkingCompatibility: this.checkingCompatibility, compatibilityWarning: t(this.compatibilityWarning),
       favorites: this.saved.favorites, recent: this.saved.recent, toolchain: this.selection.toolchain,
+      toolchainVariant: this.environmentSetup?.state?.values?.HPM_SDK_TOOLCHAIN_VARIANT || this.cmake.get('environment', {})?.HPM_SDK_TOOLCHAIN_VARIANT || 'gcc',
       buildDirectory: plan?.buildDirectory || '', applied: configuration.matchesPlan(plan, this.cmakeValues()),
       configured: !!plan && configuration.matchesPlan(plan, this.cmakeValues()) && JSON.stringify(plan) === this.lastConfigured,
       busy: this.busy, scanning: this.scanning, message: t(this.message), error: this.error,
@@ -240,7 +243,7 @@ class Explorer {
       draft[key] = await environmentTools.resolveExecutable(draft[key], names, { workspaceRoot, environment }) || (key === 'OPENOCD' && draft[key] === 'openocd' ? '' : draft[key]);
     }));
     const detected = includeDetected ? this.environmentSetup?.state : null;
-    return { values: { ...draft, ...(detected?.values || {}), ...(restoreDraft ? this.context.workspaceState.get('environmentDraft', {}) : {}) }, packages: detected?.packages || [], selectedPackage: detected?.packageRoot || '', validation: detected?.status === 'missing' || detected?.status === 'ready' ? detected : null, workspaceRoot, cmakeToolsInstalled: !!vscode.extensions.getExtension('ms-vscode.cmake-tools'), ...this.environmentRegistration() };
+    return { values: { ...draft, ...(detected?.values || {}), ...(restoreDraft ? this.context.workspaceState.get('environmentDraft', {}) : {}) }, packages: detected?.packages || [], selectedPackage: detected?.packageRoot || '', validation: detected?.status === 'missing' || detected?.status === 'ready' ? detected : null, workspaceRoot, cmakeToolsInstalled: !!vscode.extensions.getExtension('ms-vscode.cmake-tools'), extensions: extensions.status(vscode), downloads: toolDownloads.availability(), defaultInstallRoot: toolDownloads.defaultInstallRoot(), ...this.environmentRegistration() };
   }
 
   targetTriplet() {
@@ -248,11 +251,14 @@ class Explorer {
     return { ...(cmake.get('configureSettings', {}) || {}), ...configuration.getDefinitions(cmake.get('configureArgs', [])) }.CUSTOM_TARGET_TRIPLET || 'riscv32-unknown-elf';
   }
 
-  async validateEnvironment(values) {
+  async validateEnvironment(values, options = {}) {
     const folder = this.folder || vscode.workspace.workspaceFolders?.[0];
     const cmake = vscode.workspace.getConfiguration('cmake', folder?.uri);
     const definitions = { ...(cmake.get('configureSettings', {}) || {}), ...configuration.getDefinitions(cmake.get('configureArgs', [])) };
-    return environmentTools.validateEnvironment(values, { workspaceRoot: folder?.uri.fsPath || process.cwd(), triplet: definitions.CUSTOM_TARGET_TRIPLET || 'riscv32-unknown-elf', environment: this.environmentSetup.variables });
+    return environmentTools.validateEnvironment(values, {
+      workspaceRoot: folder?.uri.fsPath || process.cwd(), triplet: definitions.CUSTOM_TARGET_TRIPLET || 'riscv32-unknown-elf',
+      environment: this.environmentSetup.variables, strictVariant: !!options.strictVariant
+    });
   }
 
   environmentRegistration() {
@@ -271,7 +277,7 @@ class Explorer {
     if (!checked.valid) return checked;
     const folder = this.folder || vscode.workspace.workspaceFolders?.[0];
     if (!folder) return { ...checked, valid: false, errors: { _global: t("请先在 VS Code 中打开一个工作区文件夹，再保存环境。") } };
-    if (!vscode.extensions.getExtension('ms-vscode.cmake-tools')) return { ...checked, valid: false, errors: { _global: t("请先安装 CMake Tools，可点击页面中的安装按钮。") } };
+    if (!vscode.extensions.getExtension('ms-vscode.cmake-tools')) return { ...checked, valid: false, errors: { _global: t("请先安装 CMake Tools（可在环境配置页面点击“安装依赖插件”自动下载）。") } };
     this.folder = folder;
     const settingsExisted = !!(await fs.stat(path.join(folder.uri.fsPath, '.vscode/settings.json')).catch(() => null))?.isFile();
     await this.ensureBackup();
@@ -442,6 +448,34 @@ class Explorer {
     this.message = detected.valid ? t("已选择 {0} 并保存环境。", toolchain.label) : t("工具链已识别，请打开环境配置补齐其他项目。");
   }
 
+  async pickCompiler(value) {
+    const draft = await this.getEnvironmentDraft(false, false);
+    const current = this.environmentSetup?.state?.values?.HPM_SDK_TOOLCHAIN_VARIANT || draft.values.HPM_SDK_TOOLCHAIN_VARIANT || 'gcc';
+    let variant = typeof value === 'string' ? value : '';
+    if (!variant) {
+      const choice = await vscode.window.showQuickPick(VARIANTS.map(item => ({
+        label: LABELS[item] || item,
+        description: item === current ? `${item} · ${t("当前")}` : item,
+        variant: item
+      })), { title: t("HPM SDK · 选择编译器"), placeHolder: t("当前编译器：{0}", LABELS[current] || current) });
+      if (!choice) return;
+      variant = choice.variant;
+    }
+    if (!VARIANTS.includes(variant)) throw new Error(t("请选择 GCC、ZCC 或 Andes 工具链类型。"));
+    const detected = await this.environmentSetup.detect({
+      values: { ...draft.values, HPM_SDK_TOOLCHAIN_VARIANT: variant },
+      changedFields: ['HPM_SDK_TOOLCHAIN_VARIANT'], strictVariant: true
+    });
+    const label = LABELS[variant] || variant;
+    this.message = detected.valid
+      ? t("已切换编译器：{0}", label)
+      : t("编译器已设为 {0}，请打开环境配置完成缺失项的下载或设置。", label);
+    this.error = false;
+    await this.persist();
+    this.publish();
+    return detected;
+  }
+
   async setFromExplorer(uri) {
     if (!uri?.fsPath) return;
     const stat = await fs.stat(uri.fsPath);
@@ -605,14 +639,14 @@ class Explorer {
     const commands = {
       debugModel: () => this.debugView.model(), saveDebug: () => this.debugView.save(payload), selectDebugProbe: () => this.debugView.pickProbe(payload.id || payload.value),
       refresh: () => this.folder ? this.refresh() : this.initialize(), selectSample: () => this.pickSample(payload.id), selectBoard: () => this.pickBoard(payload.value),
-      selectWorkspace: () => this.pickWorkspace(), selectToolchain: () => this.pickToolchain(),
+      selectWorkspace: () => this.pickWorkspace(), selectToolchain: () => this.pickToolchain(), selectCompiler: () => this.pickCompiler(payload.value),
       selectMemory: async () => { const choice = payload.value ? { label: payload.value } : await vscode.window.showQuickPick(this.modes.map(mode => ({ label: mode.name, description: mode.description })), { title: t("HPM SDK · 选择运行模式") }); if (choice) { await this.chooseValue('memory', choice.label, this.modes.map(mode => mode.name)); await this.syncSelection(); } },
       selectBuildType: async () => { const choice = payload.value || await vscode.window.showQuickPick(['Debug', 'Release'], { title: t("HPM SDK · 选择编译配置") }); if (choice) { await this.chooseValue('buildType', choice, ['Debug', 'Release']); await this.syncSelection(); } },
       chooseSample: () => this.chooseSample(payload.id), chooseMemory: () => this.chooseValue('memory', payload.value, this.modes.map(mode => mode.name)),
       chooseBuildType: () => this.chooseValue('buildType', payload.value, ['Debug', 'Release']),
       chooseBoard: () => this.chooseValue('board', payload.value, this.boards.map(board => board.name)),
       toggleFavorite: async () => { if (!this.samples.some(sample => sample.id === payload.id)) return; this.saved.favorites = this.saved.favorites.includes(payload.id) ? this.saved.favorites.filter(id => id !== payload.id) : [...this.saved.favorites, payload.id]; await this.persist(); },
-      detectEnvironment: () => this.environmentSetup.detect(payload), saveEnvironment: () => this.environmentSetup.saveUser(payload.values, payload.changedFields), apply: () => this.apply(), configure: () => this.runBuild(false), build: () => this.runBuild(true), restoreSettings: () => this.restoreSettings(),
+      detectEnvironment: () => this.environmentSetup.detect(payload), saveEnvironment: () => this.environmentSetup.saveUser(payload.values, payload.changedFields, { strictVariant: !!payload.strictVariant }), apply: () => this.apply(), configure: () => this.runBuild(false), build: () => this.runBuild(true), restoreSettings: () => this.restoreSettings(),
       setFromExplorer: () => this.setFromExplorer(payload.uri),
       revealSample: async () => { if (this.selectedSample) await vscode.commands.executeCommand('revealInExplorer', vscode.Uri.file(this.selectedSample.directory)); },
       openReadme: async () => { if (!this.selectedSample?.readme) throw new Error(t("当前示例没有 README 文件。")); await vscode.window.showTextDocument(vscode.Uri.file(this.selectedSample.readme), { preview: true }); }
@@ -636,7 +670,7 @@ function activate(context) {
   const explorer = new Explorer(context);
   const provider = { resolveWebviewView: view => explorer.attach(view) };
   context.subscriptions.push(vscode.window.registerWebviewViewProvider('hpmExplorer.sidebar', provider));
-  for (const command of ['selectLanguage', 'environment', 'open', 'refresh', 'selectSample', 'selectBoard', 'selectMemory', 'selectBuildType', 'selectWorkspace', 'selectToolchain', 'apply', 'configure', 'build', 'openReadme', 'revealSample', 'setFromExplorer', 'restoreSettings', 'debugConfiguration', 'selectDebugProbe']) {
+  for (const command of ['selectLanguage', 'environment', 'open', 'refresh', 'selectSample', 'selectBoard', 'selectMemory', 'selectBuildType', 'selectWorkspace', 'selectToolchain', 'selectCompiler', 'apply', 'configure', 'build', 'openReadme', 'revealSample', 'setFromExplorer', 'restoreSettings', 'debugConfiguration', 'selectDebugProbe']) {
     context.subscriptions.push(vscode.commands.registerCommand(PREFIX + command, argument => {
       const payload = typeof argument === 'string' ? command === 'selectSample' ? { id: argument } : { value: argument } : { uri: argument };
       return explorer.execute(command, payload);

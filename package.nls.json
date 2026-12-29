@@ -20,6 +20,7 @@
   "extension.contributes.commands.16.title": "Set as Current HPM Example",
   "extension.contributes.commands.17.title": "Restore Original CMake Settings",
   "extension.contributes.commands.18.title": "Select Display Language",
+  "extension.contributes.commands.19.title": "Select Compiler",
   "extension.contributes.views.hpmExplorer.0.name": "Examples and Build",
   "extension.contributes.configuration.properties.hpmExplorer.pythonPath.description": "Python executable for SDK board filtering (PyYAML required). Leave empty to use the CMake cache or system Python.",
   "extension.contributes.configuration.properties.hpmExplorer.sampleRoots.description": "Example scan directories relative to the SDK workspace; absolute paths are also supported.",

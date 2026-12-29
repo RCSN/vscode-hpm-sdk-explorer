@@ -27,3 +27,6 @@ footer { display:flex; justify-content:space-between; gap:15px; align-items:cent
 @media (max-width: 650px) { #package-row { grid-template-columns: 1fr; } }
 
 @media (max-width: 750px) { header { flex-wrap: wrap; } header > div:last-child { display: flex; flex-wrap: wrap; gap: 8px; } }
+
+.row-actions { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.row-actions .download { margin-top: 5px; font-size: 10px; }

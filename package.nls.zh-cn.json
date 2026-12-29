@@ -20,6 +20,7 @@
   "extension.contributes.commands.16.title": "设为 HPM 当前示例",
   "extension.contributes.commands.17.title": "恢复插件接管前的 CMake 设置",
   "extension.contributes.commands.18.title": "选择界面语言",
+  "extension.contributes.commands.19.title": "选择编译器",
   "extension.contributes.views.hpmExplorer.0.name": "示例与构建",
   "extension.contributes.configuration.properties.hpmExplorer.pythonPath.description": "SDK 板卡筛选使用的 Python 可执行文件，需要 PyYAML；留空时使用 CMake 缓存中的 Python 或系统 Python。",
   "extension.contributes.configuration.properties.hpmExplorer.sampleRoots.description": "示例扫描目录，相对于 SDK 工作区；也支持绝对路径。",

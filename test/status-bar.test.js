@@ -17,17 +17,28 @@ test('status items expose build selectors, exactly two debug controls without a 
   } } };
   const status = createStatusBar(vscode, context);
   status.update(state);
-  assert.deepEqual(items.map(item => item.command), ['hpmExplorer.selectSample', 'hpmExplorer.selectBoard', 'hpmExplorer.selectMemory', 'hpmExplorer.selectBuildType', 'hpmExplorer.selectDebugProbe', 'hpmExplorer.debugConfiguration', 'hpmExplorer.environment']);
+  assert.deepEqual(items.map(item => item.command), ['hpmExplorer.selectSample', 'hpmExplorer.selectBoard', 'hpmExplorer.selectMemory', 'hpmExplorer.selectBuildType', 'hpmExplorer.selectCompiler', 'hpmExplorer.selectDebugProbe', 'hpmExplorer.debugConfiguration', 'hpmExplorer.environment']);
   assert.ok(items.every(item => item.visible));
   assert.match(items[0].text, /master/);
-  assert.equal(items[6].text, '$(tools) HPM_SDK环境配置');
+  assert.equal(items[7].text, '$(tools) HPM_SDK环境配置');
   status.update({ ...state, selection: { ...state.selection, board: 'hpm6800evk', memory: 'ram', buildType: 'Release' } });
   assert.match(items[1].text, /hpm6800evk/);
   assert.match(items[2].text, /ram/);
   assert.match(items[3].text, /Release/);
   status.update({ ...state, workspace: null });
   assert.ok(items.every(item => !item.visible));
-  assert.equal(context.subscriptions.length, 7);
+  assert.equal(context.subscriptions.length, 8);
+});
+
+test('status compiler entry shows the selected variant and can switch between GCC, ZCC and Andes', () => {
+  for (const [variant, label] of Object.entries({ gcc: 'GCC', zcc: 'ZCC', 'nds-gcc': 'Andes GCC', 'nds-llvm': 'Andes LLVM' })) {
+    const labels = statusLabels({ ...state, toolchainVariant: variant });
+    assert.equal(labels.compiler.text, `$(code) 编译器：${label}`);
+    assert.ok(labels.compiler.tooltip.includes(`当前编译器：${label}（${variant}）`));
+  }
+  const fromEnvironment = statusLabels({ ...state, environment: { values: { HPM_SDK_TOOLCHAIN_VARIANT: 'zcc' } } });
+  assert.equal(fromEnvironment.compiler.text, '$(code) 编译器：ZCC');
+  assert.equal(statusLabels({ ...state, toolchainVariant: 'unknown' }).compiler.text, '$(code) 编译器：GCC');
 });
 
 test('status sample tooltip identifies ambiguous paths and incompatible selections', () => {
@@ -56,9 +67,9 @@ test('the environment entry remains accessible before SDK detection and shows mi
   const status = createStatusBar(vscode, { subscriptions: [] });
   status.update({ ...state, workspace: null, workspaceAvailable: true, environment: { status: 'missing', errors: { OPENOCD: '找不到 OpenOCD' } } });
   assert.equal(items.filter(item => item.visible).length, 1);
-  assert.equal(items[6].command, 'hpmExplorer.environment');
-  assert.match(items[6].text, /warning/);
-  assert.match(items[6].tooltip, /OpenOCD/);
+  assert.equal(items[7].command, 'hpmExplorer.environment');
+  assert.match(items[7].text, /warning/);
+  assert.match(items[7].tooltip, /OpenOCD/);
 });
 
 const { withSampleLabels, width } = require('../src/sample-labels');

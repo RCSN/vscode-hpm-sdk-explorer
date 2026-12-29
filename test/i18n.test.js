@@ -60,8 +60,12 @@ test('all status controls and tooltips switch language without changing example 
     assert.equal(english.board.text, '$(circuit-board) hpm5100evk');
     assert.equal(english.debugConfiguration.text, '$(settings-gear) Debug Configuration');
     assert.equal(english.environment.text, '$(tools) HPM_SDK Environment');
+    assert.equal(english.compiler.text, '$(code) Compiler: GCC');
+    assert.match(english.compiler.tooltip, /Current compiler: GCC \(gcc\).*Click to switch/);
     configureLanguage('zh-cn'); status.update(state);
     assert.equal(statusLabels(state).debugConfiguration.text, '$(settings-gear) 调试配置');
+    assert.equal(statusLabels(state).compiler.text, '$(code) 编译器：GCC');
+    assert.match(statusLabels(state).compiler.tooltip, /当前编译器：GCC（gcc），点击切换/);
     assert.equal(items[0].name, 'HPM SDK：选择示例');
     assert.equal(statusLabels(state).sample.text, english.sample.text);
   } finally { configureLanguage('zh-cn'); }
