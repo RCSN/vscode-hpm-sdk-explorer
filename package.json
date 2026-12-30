@@ -2,7 +2,7 @@
   "name": "hpm-sdk-explorer",
   "displayName": "HPM SDK Explorer",
   "description": "%extension.description%",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "publisher": "RCSN",
   "icon": "media/hpm-sdk-explorer-logo.png",
   "license": "MIT",

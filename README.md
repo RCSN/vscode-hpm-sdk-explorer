@@ -13,11 +13,14 @@ HPM SDK Explorer 是面向 [HPMicro HPM SDK](https://github.com/hpmicro/hpm_sdk)
 ### 主要功能
 
 - 搜索、收藏和快速切换 SDK 示例，按当前开发板隐藏明确不支持的示例。
+- 支持在 HPM SDK 之外的工作区打开现有工程，或通过“新建 HPM SDK 工程”创建最小例程/自定义板卡工程。
+- 自动扫描工程工作区中的 HPM SDK 应用，识别工程 `CMakeLists.txt` 的 `BOARD`、`HPM_BUILD_TYPE` 与 `BOARD_SEARCH_PATH`；工程固定的开发板/运行模式会被遵守。
+- 可将工程本地化为自包含工程，也可在之后恢复为引用外部 SDK。
 - 从状态栏选择示例、开发板、`HPM_BUILD_TYPE`、Debug/Release 和编译器（GCC / ZCC / Andes GCC / Andes LLVM）。
-- 自动检测 SDK 环境包，配置 GCC、ZCC 或 Andes 工具链及构建工具。
+- 在 SDK、外部工程或普通工作区中自动检测环境：除 `sdk_env*` 环境包外，还会扫描本机各磁盘/挂载目录查找 HPM SDK（`cmake/application.cmake`）、CMake、Ninja、OpenOCD、Python 以及 GCC/ZCC/Andes 工具链；非 SDK 工作区自动配置成功或未配置时会提醒。
 - 依赖插件（CMake Tools、Cortex-Debug）缺失时自动安装；GCC 工具链、CMake、Ninja、OpenOCD 可按当前平台自动下载，安装目录由用户选择。
-- 所有示例统一使用所选 SDK 根目录下的 `build`，相同配置支持增量构建。
-- 按板卡信息更新芯片型号、OpenOCD 脚本、SVD、ELF 和 GDB 路径。
+- SDK 工作区中的示例统一使用 SDK 根目录下的 `build`；独立工程使用工程目录下的 `build`，相同配置支持增量构建。
+- 按板卡信息更新芯片型号、OpenOCD 脚本、SVD、ELF 和 GDB 路径；自定义板卡目录中的 `<board>.cfg` 会优先作为 OpenOCD 配置。
 - 支持 J-Link、CMSIS-DAP、FT2232、nds_aice_micro 和自定义调试接口。
 - 中英文界面全局切换，默认跟随 VS Code 界面语言。
 
@@ -66,15 +69,26 @@ Linux 下使用 USB 调试接口时，可能还需要为 OpenOCD 配置 udev 规
 
 1. 在 VS Code 扩展面板（`Ctrl+Shift+X`）搜索 **HPM SDK Explorer** 并安装。
 2. 安装上表中需要的插件（CMake Tools、Cortex-Debug 缺失时插件会自动安装）。Windows 用户下载并解压上述 `sdk_env` 完整环境包；Linux/macOS 用户可打开 SDK 后在环境配置页面自动下载所需工具。
-3. 使用“文件 → 打开文件夹”打开环境包中的 **`hpm_sdk`** 作为工作区，信任工作区，然后点击活动栏中的 **HPM SDK Explorer** 图标。
+3. 使用“文件 → 打开文件夹”打开环境包中的 **`hpm_sdk`** 作为工作区，或打开任意 HPM SDK 工程工作区；信任工作区，然后点击活动栏中的 **HPM SDK Explorer** 图标。
 4. 等待插件自动检测、选择并验证环境，全部通过后自动保存。只有存在多个候选项或缺项时，才需要打开 **HPM_SDK环境配置** 处理提示。
 5. 环境就绪后，选择开发板、示例、运行模式及 Debug/Release，点击“配置并编译”。
+6. 如果当前工作区不是 SDK，也没有 HPM SDK 工程，可在空状态页面、顶部 ＋ 按钮、状态栏“新建HPM_SDK工程”或环境配置页点击“新建 HPM SDK 工程”，按向导创建工程。
 
 从 Marketplace 安装后即可使用，无需下载源码或自行打包。源码开发方式见下方“源码开发”。
 
 ### SDK 环境配置
 
 本扩展本身不包含 SDK、编译器或构建工具。Windows 用户使用上述 `sdk_env` 完整环境包即可获得 SDK 和配套工具，通常无需逐项安装；Linux/macOS 用户可使用环境配置页面的“下载安装”或“下载缺失工具”获取工具。自动检测优先从同一个 `sdk_env*` 下的 `toolchains` 和 `tools` 查找工具，缺项再从已有配置、构建缓存及 PATH 查找。
+
+外部工程工作区使用同一套环境配置：`HPM_SDK_BASE` 可指向工作区外的 SDK，也可以通过 `hpmExplorer.sdkPath` 指定；构建目录使用 `<工程>/build`。环境配置页顶部的“新建 HPM SDK 工程”按钮也可直接创建工程。
+
+自动检测在没有 `sdk_env*` 环境包时仍会继续搜索本机：
+
+- SDK：扫描工作区、用户目录、常见挂载点以及所有磁盘/根目录（Windows 为所有固定磁盘盘符，Linux/macOS 为 `/`、`/mnt`、`/media`、`/home`、`/opt` 等），查找包含 `cmake/application.cmake` 的 HPM SDK 目录；工程内的 `hpm_sdk_localized_*` 本地化副本会排在真实 SDK 之后。
+- 构建工具：查找 CMake、Ninja、OpenOCD 和 Python（优先已安装 PyYAML 的系统 Python），支持直接位于 `bin`/`local/bin` 下的程序。
+- 工具链：查找 `bin/` 中包含 `riscv32-unknown-elf-gcc`、`riscv32-elf-gcc`、`riscv32-elf-clang` 或 `zcc` 的 GCC、Andes 与 ZCC 安装目录；优先使用当前期望的工具链类型，并避免把 Andes 中的 GCC 别名误判为普通 GCC。
+
+找到的可用值会填入环境草稿并继续通过正常校验后自动保存；已有手动设置或明确指定的工具/工具链路径仍然优先，不会被全盘搜索结果覆盖。
 
 | 环境项 | 填写内容 |
 | --- | --- |
@@ -93,6 +107,8 @@ Linux 下使用 USB 调试接口时，可能还需要为 OpenOCD 配置 udev 规
 七项全部通过验证后才保存，不会把缺项或无效配置部分写入。当前版本即使使用 J-Link，也需要补齐环境表中的 OpenOCD 项。调试所需的 J-Link 服务端和 GDB 可在“调试配置”的高级选项中指定。
 
 手动修改的字段会被记住，再次检测或重启后保留。重新选择环境包时，会刷新对应工具路径，并保留当前 SDK 选择。自动检测和保存环境不会运行 CMake 构建或启动调试。
+
+在 SDK 工作区之外的普通工作区启动时同样会尝试自动检测并保存环境（包括扫描本机所有磁盘）：配置成功会提示结果并可直接打开环境配置；未配置或校验失败时会提醒打开环境配置。环境配置页修改字段后会在停止输入约 1 秒自动验证并保存。
 
 如果所选 Python 缺少 PyYAML，请使用**同一个 Python 解释器**安装：
 
@@ -118,7 +134,7 @@ Linux 上也可以直接安装系统包（例如 `sudo apt install python3-yaml`
 - **状态栏中的选择**：选中后自动同步到 CMake Tools 并完成配置，随后可直接使用 CMake Tools 的构建按钮。
 - **应用选择**：只同步配置；**仅配置**：运行 CMake；**配置并编译**：配置后编译。
 
-所有示例使用：
+SDK 工作区中的示例使用：
 
 ```text
 <SDK>/build/
@@ -126,6 +142,26 @@ Linux 上也可以直接安装系统包（例如 `sudo apt install python3-yaml`
 ```
 
 `APP_NAME` 未指定时通常为 `demo`。切换示例、板卡或影响构建的配置时，旧的 `SDK/build` 会被清理后重新配置；相同配置继续增量编译。请将该目录仅用于可重新生成的构建产物。
+
+### 工程工作区（外部工程）
+
+当打开的工作区不是 HPM SDK 时，插件识别工作区内直接调用 `find_package(hpm-sdk ...)` 的应用：工作区根目录本身是应用时优先使用它，否则在子目录中查找，跳过 `.git`、配置的跳过目录和嵌套 SDK 根目录。SDK 根目录依次从 `hpmExplorer.sdkPath`、CMake 环境变量 `HPM_SDK_BASE`、环境配置及已打开工作区检测；外部工程可直接使用环境配置页保存的 SDK 路径。
+
+- 工程模式只显示当前工程并隐藏 SDK 示例库；侧栏展示工程路径、固定板卡/模式、警告和本地化按钮。
+- 解析工程 `CMakeLists.txt` 中的 `APP_NAME`、`project()`、无条件 `set(BOARD ...)` 与 `set(HPM_BUILD_TYPE ...)`：无条件固定的值会锁定界面，条件默认值不会被当作固定值。
+- `CMakeLists.txt` 中的 `BOARD_SEARCH_PATH`（支持 `${CMAKE_CURRENT_SOURCE_DIR}` 等变量和相对路径）会自动加入板卡搜索路径，并自动补充 `<工程>/boards`；自定义开发板会出现在板卡选择中，其板卡目录中的 `<板卡名>.cfg` 会优先作为 OpenOCD 配置。
+- 工程使用 `<工程>/build` 作为构建目录，产物位于 `<工程>/build/output/<APP_NAME>.elf`；切换配置会清理并重新配置。
+- 本地化/还原：点击主界面当前配置区域的“生成自包含工程”按钮运行 CMake 目标 `localize_sdk`，把 SDK 复制到工程内并切换到本地 SDK；本地化后按钮切换为“恢复外部 SDK 引用”，运行 `unlocalize_sdk` 恢复引用外部 SDK 的 `CMakeLists.txt`。该按钮不显示在状态栏。首次本地化配置时会自动关闭 CMake Tools 的自动工具包扫描，默认使用“未指定（由 CMake 自行决定编译工具链）”，不再弹出工具链选择提示。
+
+### 新建 HPM SDK 工程
+
+可从侧栏顶部 ＋ 按钮、空工作区引导、状态栏“新建HPM_SDK工程”或“HPM_SDK环境配置”页面创建工程：
+
+- 最小例程：生成 `CMakeLists.txt`、`app.yaml`、`src/main.c`、`README.md` 和 `.gitignore`，并将 `APP_NAME` 设为工程名。
+- 自定义板卡工程：选择一个 SDK 内置板卡，复制到工程的 `boards/<板卡名>/`，更新板卡 YAML、引脚定义及 `<板卡名>.cfg`（若 SDK 中有对应 OpenOCD 配置），并在 `CMakeLists.txt` 中配置 `BOARD_SEARCH_PATH`。
+- 若当前工作区为空，可直接创建到工作区根目录；非空工作区或已有工程时选择父目录创建子目录，且不会覆盖已有文件。可选择把 SDK 路径写入工作区的 `hpmExplorer.sdkPath`。
+
+工程名需以字母或下划线开头，可包含字母、数字、`_`、`-`，长度不超过 64，且不能使用 Windows 保留名或配置为跳过的目录名。创建后自动刷新、选中新工程/自定义板卡、同步初始 CMake 配置并激活 CMake Tools（默认使用“未指定”工具包，无需重开 VS Code 即可在状态栏看到“生成”按钮，首次生成也不会弹出工具链选择提示），然后打开 `src/main.c`。
 
 ### 调试接口与配置
 
@@ -155,13 +191,13 @@ Linux 上也可以直接安装系统包（例如 `sudo apt install python3-yaml`
 
 | 设置 | 说明 |
 | --- | --- |
-| `hpmExplorer.sdkPath` | 指定所用 SDK，可与当前工作区目录不同 |
-| `hpmExplorer.sampleRoots` | 示例扫描目录，默认 `samples` 和 `unit_test`，支持额外目录 |
+| `hpmExplorer.sdkPath` | 指定所用 SDK，可与当前工作区目录不同；工程工作区和“新建工程”都会使用它 |
+| `hpmExplorer.sampleRoots` | SDK 工作区的示例扫描目录，默认 `samples` 和 `unit_test`，支持额外目录 |
 | `hpmExplorer.boardSearchPaths` | 额外板卡根目录，结构为 `<根目录>/<板卡名>/<板卡名>.yaml` |
 | `hpmExplorer.pythonPath` | SDK 板卡检查使用的 Python |
 | `hpmExplorer.openocdPath` | 调试使用的 OpenOCD 程序 |
 
-扫描只收录直接调用 `find_package(hpm-sdk ...)` 的应用入口；没有 `app.yaml` 的示例也可发现。自定义板卡同名时优先于 SDK 内置板卡。
+扫描只收录直接调用 `find_package(hpm-sdk ...)` 的应用入口；没有 `app.yaml` 的示例也可发现。SDK 工作区扫描 `sampleRoots` 下的示例，工程工作区自动扫描工作区应用。自定义板卡同名时优先于 SDK 内置板卡；工程 `BOARD_SEARCH_PATH` 与 `hpmExplorer.boardSearchPaths` 都会参与板卡发现。
 
 ### 工作区配置与恢复
 
@@ -171,7 +207,7 @@ Linux 上也可以直接安装系统包（例如 `sudo apt install python3-yaml`
 - 调试配置备份：`.vscode/hpm-explorer.launch-backup.<时间>.<标识>.jsonc`。
 - 从“构建目录与工具”或命令面板执行“恢复接管前的 CMake 设置”，可恢复插件管理的设置项。
 
-多个工作区文件夹时可选择 SDK 所在文件夹，工程设置写入所选文件夹；CMake Tools 的窗口级选项按工作区作用域管理。工作区必须受信任；虚拟工作区不受支持。Windows 与 Linux 桌面版 VS Code 均受支持；macOS 可选择已安装的工具或手动填写路径。
+多个工作区文件夹时可选择 SDK 所在文件夹，工程设置写入所选文件夹；CMake Tools 的窗口级选项按工作区作用域管理。HPM SDK 工作区的构建目录为 `<SDK>/build`，外部工程工作区的构建目录为 `<所选工程文件夹>/build`。工作区必须受信任；虚拟工作区不受支持。Windows 与 Linux 桌面版 VS Code 均受支持；macOS 可选择已安装的工具或手动填写路径。
 
 ### 源码开发
 
@@ -217,11 +253,14 @@ HPM SDK Explorer is a VS Code extension for the [HPMicro HPM SDK](https://github
 ### Features
 
 - Search, favorite and switch SDK examples; hide examples explicitly unsupported by the selected board.
+- Open an existing HPM SDK project outside the SDK workspace, or create a minimal/custom-board project with **New HPM SDK Project**.
+- Scan HPM SDK applications in a project workspace and read `BOARD`, `HPM_BUILD_TYPE` and `BOARD_SEARCH_PATH` from the project `CMakeLists.txt`; fixed board/memory values are respected.
+- Localize a project into a self-contained copy of the SDK and restore external SDK references later.
 - Select the example, board, `HPM_BUILD_TYPE`, Debug/Release and compiler (GCC / ZCC / Andes GCC / Andes LLVM) from the status bar.
-- Detect SDK environment packages and configure GCC, ZCC or Andes toolchains and build tools.
+- Detect the environment in SDK, project or ordinary workspaces: besides `sdk_env*` packages, scan local disks/mount points for HPM SDK roots (`cmake/application.cmake`), CMake, Ninja, OpenOCD, Python and GCC/ZCC/Andes toolchains; non-SDK workspaces notify whether automatic setup succeeded or the environment is still missing.
 - Install missing extension dependencies (CMake Tools, Cortex-Debug) automatically, and download the GCC toolchain, CMake, Ninja and OpenOCD for the current platform into a directory you choose.
-- Share one `build` directory under the selected SDK, with incremental builds for unchanged configurations.
-- Update device information, OpenOCD scripts, SVD, ELF and GDB paths from board metadata.
+- Examples in an SDK workspace share `<SDK>/build`; standalone projects use `<project>/build`, with incremental builds for unchanged configurations.
+- Update device information, OpenOCD scripts, SVD, ELF and GDB paths from board metadata; a `<board>.cfg` inside a custom board directory is preferred as the OpenOCD configuration.
 - Use J-Link, CMSIS-DAP, FT2232, nds_aice_micro or custom debug interfaces.
 - Switch the entire extension between English and Simplified Chinese, following the VS Code display language by default.
 
@@ -270,15 +309,26 @@ On Linux, USB debug probes may also require OpenOCD udev rules so a regular user
 
 1. Open the VS Code Extensions view (`Ctrl+Shift+X`), search for **HPM SDK Explorer** and install it.
 2. Install the required extensions above (missing CMake Tools or Cortex-Debug are installed automatically). On Windows, download and extract the complete `sdk_env` package described above; on Linux or macOS, open the SDK and download the tools from the environment page.
-3. Use **File → Open Folder** to open **`hpm_sdk`** inside the package as your workspace, trust it and select the **HPM SDK Explorer** activity bar icon.
+3. Use **File → Open Folder** to open **`hpm_sdk`** inside the package, or any HPM SDK project workspace; trust it and select the **HPM SDK Explorer** activity bar icon.
 4. Wait for automatic environment detection, selection and validation. Valid settings are saved automatically. Open **HPM_SDK Environment** only if multiple candidates or missing items need your attention.
 5. Once the environment is ready, select a board, example, memory mode and Debug/Release, then click **Configure and Build**.
+6. If the workspace is neither an SDK nor an HPM SDK project, click **New HPM SDK Project** from the empty state, the ＋ header button, the status bar entry or the environment page and follow the wizard.
 
 A Marketplace installation is ready to use without downloading the source or building an extension package. See **Source development** below if you want to work on the extension itself.
 
 ### SDK environment
 
 The extension itself does not bundle the SDK, compiler or build tools. On Windows, the complete `sdk_env` package above provides the SDK and matching tools, so you normally do not need to install each component separately; on Linux and macOS, use **Download** or **Download Missing Tools** on the environment page. Detection first looks in `toolchains` and `tools` under one `sdk_env*` package, then checks existing settings, the build cache and PATH for missing tools.
+
+An external project workspace uses the same environment settings: `HPM_SDK_BASE` may point to an SDK outside the workspace, or you can set `hpmExplorer.sdkPath`; builds use `<project>/build`. The **New HPM SDK Project** button at the top of the environment page creates a project directly as well.
+
+When no `sdk_env*` package exists, automatic detection continues searching the machine:
+
+- SDK: scan the workspace, home directory, common mount points and all disks/root directories (all fixed Windows drive letters; `/`, `/mnt`, `/media`, `/home`, `/opt`, etc. on Linux/macOS) for HPM SDK directories containing `cmake/application.cmake`; project-local `hpm_sdk_localized_*` copies rank after real SDKs.
+- Build tools: find CMake, Ninja, OpenOCD and Python (preferring a system Python with PyYAML installed), including executables under `bin`/`local/bin`.
+- Toolchains: find GCC, Andes and ZCC installation directories whose `bin/` contains `riscv32-unknown-elf-gcc`, `riscv32-elf-gcc`, `riscv32-elf-clang` or `zcc`; prefer the requested toolchain type and do not misclassify Andes aliases as plain GCC.
+
+Discovered values fill the environment draft and are saved automatically after normal validation; explicitly configured or manually chosen tool and toolchain paths still take precedence and are never overwritten by disk discovery.
 
 | Field | Value |
 | --- | --- |
@@ -297,6 +347,8 @@ Manually switching `HPM_SDK_TOOLCHAIN_VARIANT` keeps your choice and automatical
 All seven fields must pass validation before saving; incomplete or invalid settings are not partially written. The current version requires the OpenOCD environment field even when using J-Link. Specify a J-Link server executable and GDB in the advanced debug settings when needed.
 
 Fields you change manually are remembered across detection and restarts. Selecting another environment package refreshes its tool paths while keeping the selected SDK. Automatic environment detection and saving do not configure/build the project or start a debug session.
+
+Ordinary workspaces outside the HPM SDK also attempt automatic environment detection and saving at startup (including scanning all local disks): a successful setup notifies the user and offers to open Environment Configuration, while a missing or invalid environment prompts the user to open it. Changes made on the environment page are validated and saved automatically about one second after typing stops.
 
 If PyYAML is missing, install it using **the same Python interpreter selected in the environment page**:
 
@@ -322,7 +374,7 @@ Changing the board applies the current SDK's board capability checks. Explicitly
 - **Status bar selections** synchronize with CMake Tools and configure the project automatically; you can then use the native CMake Tools build button.
 - **Apply Selection** updates settings; **Configure Only** runs CMake; **Configure and Build** configures and builds.
 
-All examples use:
+Examples in an SDK workspace use:
 
 ```text
 <SDK>/build/
@@ -330,6 +382,26 @@ All examples use:
 ```
 
 When `APP_NAME` is not specified, it is usually `demo`. Changing the example, board or a build-affecting setting cleans the old `SDK/build` directory before configuration. Unchanged configurations keep incremental build output. Use this directory only for reproducible build artifacts.
+
+### Project workspaces (external projects)
+
+When the opened workspace is not an HPM SDK, the extension discovers applications that directly call `find_package(hpm-sdk ...)`: an application at the workspace root takes priority; otherwise subdirectories are scanned while skipping `.git`, configured skip directories and nested SDK roots. The SDK root is resolved from `hpmExplorer.sdkPath`, the CMake environment variable `HPM_SDK_BASE`, the saved environment settings and open workspaces.
+
+- Project mode shows only the current project and hides the SDK example library. The sidebar displays the project path, fixed board/memory values, warnings and localization actions.
+- The project `CMakeLists.txt` is parsed for `APP_NAME`, `project()`, unconditional `set(BOARD ...)` and `set(HPM_BUILD_TYPE ...)`: unconditional values lock the corresponding controls, while conditional defaults are not treated as fixed values.
+- `BOARD_SEARCH_PATH` in `CMakeLists.txt` (supporting variables such as `${CMAKE_CURRENT_SOURCE_DIR}` and relative paths) is added to board discovery, together with `<project>/boards`; custom boards appear in board selection, and a `<board>.cfg` in the board directory is preferred as the OpenOCD configuration.
+- Projects build into `<project>/build` with artifacts under `<project>/build/output/<APP_NAME>.elf`; changing configuration cleans and reconfigures the directory.
+- Localization: **Make Project Self-contained** in the main-view configuration area runs the CMake target `localize_sdk`, copying the SDK into the project and switching to the local SDK. After localization the button changes to **Restore External SDK Reference**, which runs `unlocalize_sdk` to restore the `CMakeLists.txt` that references the external SDK. This button is not shown in the status bar. On first localization, CMake Tools automatic kit scanning is disabled and the Unspecified kit is used by default, so CMake selects the compiler toolchain without showing a kit selection prompt.
+
+### Creating HPM SDK projects
+
+Create a project from the ＋ header button, the empty-workspace prompt, the **New HPM SDK Project** status bar entry or the **HPM_SDK Environment** page:
+
+- Minimal example: generates `CMakeLists.txt`, `app.yaml`, `src/main.c`, `README.md` and `.gitignore`, with `APP_NAME` set to the project name.
+- Custom-board project: copies a selected SDK board into `boards/<board>/`, updates the board YAML, pin definitions and `<board>.cfg` (when the SDK has a matching OpenOCD configuration), and configures `BOARD_SEARCH_PATH` in `CMakeLists.txt`.
+- An empty workspace can receive the project directly at its root; for a non-empty workspace or an existing project, choose a parent directory to create a subdirectory without overwriting existing files. You can optionally save the SDK path to `hpmExplorer.sdkPath`.
+
+Project names must start with a letter or underscore, may contain letters, digits, `_` and `-`, must be at most 64 characters and cannot use Windows reserved names or configured skip directories. After creation the extension refreshes, selects the new project/custom board and opens `src/main.c`.
 
 ### Debug interfaces and configuration
 
@@ -359,13 +431,13 @@ The main extension description opens in Chinese. Use its **English** link to jum
 
 | Setting | Purpose |
 | --- | --- |
-| `hpmExplorer.sdkPath` | SDK to use; it may be outside the current workspace directory |
-| `hpmExplorer.sampleRoots` | Example scan roots; defaults to `samples` and `unit_test` and supports additional directories |
+| `hpmExplorer.sdkPath` | SDK to use; it may be outside the current workspace directory and is used by project workspaces and the new-project wizard |
+| `hpmExplorer.sampleRoots` | Example scan roots in SDK workspaces; defaults to `samples` and `unit_test` and supports additional directories |
 | `hpmExplorer.boardSearchPaths` | Additional board roots containing `<root>/<board>/<board>.yaml` |
 | `hpmExplorer.pythonPath` | Python used by SDK board checks |
 | `hpmExplorer.openocdPath` | OpenOCD executable used for debugging |
 
-Only applications directly calling `find_package(hpm-sdk ...)` are included. Examples without `app.yaml` can also be discovered. Custom boards take precedence over SDK boards with the same name.
+Only applications directly calling `find_package(hpm-sdk ...)` are included. Examples without `app.yaml` can also be discovered. SDK workspaces scan `sampleRoots`; project workspaces discover applications in the workspace. Custom boards take precedence over SDK boards with the same name, and both project `BOARD_SEARCH_PATH` entries and `hpmExplorer.boardSearchPaths` participate in board discovery.
 
 ### Workspace settings and restoration
 
@@ -375,7 +447,7 @@ Saving the environment or applying a selection writes the required CMake/SDK set
 - Debug configuration backup: `.vscode/hpm-explorer.launch-backup.<time>.<id>.jsonc`.
 - Use **Restore Original CMake Settings** under **Build Directory and Tools** or in the Command Palette to restore extension-managed settings.
 
-In a multi-root workspace, select the SDK folder; project settings are scoped to that folder, while window-level CMake Tools options use workspace scope. Workspaces must be trusted. Virtual workspaces are not supported. Windows and Linux desktop VS Code are supported; on macOS select installed tools or enter their paths manually.
+In a multi-root workspace, select the SDK folder; project settings are scoped to that folder, while window-level CMake Tools options use workspace scope. SDK workspaces build into `<SDK>/build`, while external project workspaces build into `<selected project folder>/build`. Workspaces must be trusted. Virtual workspaces are not supported. Windows and Linux desktop VS Code are supported; on macOS select installed tools or enter their paths manually.
 
 ### Source development
 
