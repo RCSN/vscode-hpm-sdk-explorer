@@ -13,16 +13,24 @@ function normalized(value) {
   return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
 }
 
-async function validateBuildDirectory(sdkRoot, plan) {
-  const expected = path.resolve(sdkRoot, 'build');
-  if (normalized(plan.buildDirectory) !== normalized(expected)) throw new Error(t("构建目录必须是当前 SDK 根目录下的 build，已停止清理。"));
+function buildRootOf(rootOrPlan, maybePlan) {
+  const plan = maybePlan || rootOrPlan;
+  const fallback = typeof rootOrPlan === 'string' ? rootOrPlan : '';
+  return path.resolve(plan?.buildRoot || plan?.projectRoot || fallback);
+}
+
+async function validateBuildDirectory(rootOrPlan, maybePlan) {
+  const plan = maybePlan || rootOrPlan;
+  const buildRoot = buildRootOf(rootOrPlan, maybePlan);
+  const expected = path.join(buildRoot, 'build');
+  if (normalized(plan.buildDirectory) !== normalized(expected)) throw new Error(t("构建目录必须是当前 SDK 根目录下的 build 或当前工程根目录下的 build，已停止清理。"));
   const sourceInsideBuild = path.relative(expected, path.resolve(plan.sourceDirectory));
-  if (!sourceInsideBuild || (!sourceInsideBuild.startsWith(`..${path.sep}`) && sourceInsideBuild !== '..' && !path.isAbsolute(sourceInsideBuild))) throw new Error(t("示例源码位于 SDK/build 内，不能清理这个目录。"));
+  if (!sourceInsideBuild || (!sourceInsideBuild.startsWith(`..${path.sep}`) && sourceInsideBuild !== '..' && !path.isAbsolute(sourceInsideBuild))) throw new Error(t("示例源码/工程源码位于 build 内，不能清理这个目录。"));
   const stat = await fs.lstat(expected).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
   if (stat) {
-    if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error(t("SDK/build 必须是普通目录，不能是文件、符号链接或目录联接。"));
-    const [realRoot, realBuild] = await Promise.all([fs.realpath(sdkRoot), fs.realpath(expected)]);
-    if (normalized(realBuild) !== normalized(path.join(realRoot, 'build'))) throw new Error(t("构建目录的实际位置不在当前 SDK 内，已停止清理。"));
+    if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error(t("build 必须是普通目录，不能是文件、符号链接或目录联接。"));
+    const [realRoot, realBuild] = await Promise.all([fs.realpath(buildRoot), fs.realpath(expected)]);
+    if (normalized(realBuild) !== normalized(path.join(realRoot, 'build'))) throw new Error(t("构建目录的实际位置不在当前工程或 SDK 内，已停止清理。"));
   }
   return { directory: expected, exists: !!stat };
 }

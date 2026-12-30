@@ -13,7 +13,8 @@ function viewFixture({ answers = [], installed = [], commands = [] } = {}) {
   const explorer = {
     targetTriplet: () => 'riscv32-unknown-elf',
     output: { appendLine() {} },
-    async execute(command, payload) { executed.push({ command, payload }); return { valid: true, values: payload?.values || {}, errors: {} }; }
+    async execute(command, payload) { executed.push({ command, payload }); return { valid: true, values: payload?.values || {}, errors: {} }; },
+    async getEnvironmentDraft() { return { values: {} }; }
   };
   const vscode = {
     extensions: { getExtension: id => (installed.includes(id) ? { id } : undefined) },
@@ -250,4 +251,11 @@ test('check and autoSave forward the explicit variant flag', async () => {
   const saved = f.executed.find(entry => entry.command === 'saveEnvironment');
   assert.equal(saved.payload.strictVariant, true);
   assert.equal(saved.payload.values.HPM_SDK_TOOLCHAIN_VARIANT, 'zcc');
+});
+
+test('creating a project from the environment page delegates to the explorer command', async () => {
+  const f = viewFixture();
+  await f.view.receive({ command: 'createProject' });
+  assert.ok(f.executed.some(entry => entry.command === 'createProject'));
+  assert.ok(f.posted.some(message => message.type === 'environment'));
 });

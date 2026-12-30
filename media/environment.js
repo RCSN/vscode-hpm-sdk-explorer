@@ -67,6 +67,7 @@ const t = window.HpmI18n.t;
   $('environment-package').addEventListener('change',()=>{if(!$('environment-package').value)return;resetToolEdits();setBusy(true);first=false;api.postMessage({command:'selectPackage',packageRoot:$('environment-package').value,...payload()});});
   $('install-extension').addEventListener('click',()=>{if(busy)return;remember();setBusy(true);notice(t("正在安装依赖插件…"));api.postMessage({command:'installDependencies',...payload()});});
   for (const button of document.querySelectorAll('[data-download]')) button.addEventListener('click',()=>{if(busy)return;remember();setBusy(true);notice(t("请在弹出的输入框中确认安装目录，然后开始下载。"));api.postMessage({command:'download',field:button.dataset.download,...payload()});});
+  $('create-project').addEventListener('click',()=>{if(busy)return;remember();api.postMessage({command:'createProject'});});
   $('download-missing').addEventListener('click',()=>{
     if(busy)return;
     const variantMissing=$('HPM_SDK_TOOLCHAIN_VARIANT').classList.contains('invalid');

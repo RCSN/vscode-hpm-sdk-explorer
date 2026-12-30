@@ -36,7 +36,7 @@
     }
   },
   "scripts": {
-    "test": "node --test test/catalog.test.js test/configuration.test.js test/build-state.test.js test/compatibility.test.js test/status-bar.test.js test/path-picker.test.js test/environment.test.js test/environment-detection.test.js test/environment-setup.test.js test/environment-view.test.js test/webview.test.js test/debug-configuration.test.js test/launch-file.test.js test/i18n.test.js test/language-preference.test.js test/archive.test.js test/downloader.test.js test/tool-downloads.test.js test/toolchain-search.test.js test/linux-deps.test.js",
+    "test": "node --test test/catalog.test.js test/configuration.test.js test/build-state.test.js test/compatibility.test.js test/status-bar.test.js test/path-picker.test.js test/environment.test.js test/environment-detection.test.js test/environment-setup.test.js test/environment-view.test.js test/webview.test.js test/debug-configuration.test.js test/launch-file.test.js test/i18n.test.js test/language-preference.test.js test/archive.test.js test/downloader.test.js test/tool-downloads.test.js test/toolchain-search.test.js test/linux-deps.test.js test/project.test.js test/project-creator.test.js",
     "package": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1",
     "preview": "node scripts/preview.js",
     "package:py": "python3 scripts/package.py"
@@ -148,6 +148,22 @@
       {
         "command": "hpmExplorer.selectCompiler",
         "title": "%extension.contributes.commands.19.title%",
+        "category": "HPM SDK"
+      },
+      {
+        "command": "hpmExplorer.createProject",
+        "title": "%extension.contributes.commands.20.title%",
+        "category": "HPM SDK",
+        "icon": "$(new-file)"
+      },
+      {
+        "command": "hpmExplorer.localizeProject",
+        "title": "%extension.contributes.commands.21.title%",
+        "category": "HPM SDK"
+      },
+      {
+        "command": "hpmExplorer.unlocalizeProject",
+        "title": "%extension.contributes.commands.22.title%",
         "category": "HPM SDK"
       }
     ],

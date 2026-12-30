@@ -88,8 +88,11 @@ class DebugView {
     // Read a literal APP_NAME from the selected application, never from another sample's cache.
     const appCmake = this.explorer.selectedSample ? await readText(path.join(this.explorer.selectedSample.directory, 'CMakeLists.txt')) : '';
     const appName = appCmake.match(/^\s*set\s*\(\s*APP_NAME\s+["']?([\w.-]+)["']?\s*\)/mi)?.[1] || 'demo';
+    const plan = typeof this.explorer.plan === 'function' ? this.explorer.plan() : null;
+    const buildDirectory = plan?.buildDirectory || (this.explorer.workspaceKind === 'project' && this.explorer.selectedSample
+      ? path.join(this.explorer.selectedSample.directory, 'build') : path.join(this.explorer.sdkRoot, 'build'));
     return { probe, defaults, choices, workspaceRoot: this.folder.uri.fsPath, sdkRoot: this.explorer.sdkRoot,
-      executable: pathValue(path.join(this.explorer.sdkRoot, 'build/output', `${appName}.elf`), this.folder.uri.fsPath), gdbPath,
+      executable: pathValue(path.join(buildDirectory, 'output', `${appName}.elf`), this.folder.uri.fsPath), gdbPath,
       openocdPath: this.vscode.workspace.getConfiguration('hpmExplorer', this.folder.uri).get('openocdPath', '') || environment.OPENOCD || '',
       followBoard: settings.followByProbe[id] !== false };
   }

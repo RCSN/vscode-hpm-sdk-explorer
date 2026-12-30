@@ -101,13 +101,19 @@ function pathValue(filename, workspaceRoot) {
 }
 
 async function debugCatalog(sdkRoot, workspaceRoot, boards) {
-  const [probes, socs, boardFiles, svds, metadata] = await Promise.all([
+  const [probes, socs, boardFiles, svds, metadata, customBoardFiles] = await Promise.all([
     walkFiles(path.join(sdkRoot, 'boards/openocd/probes'), '.cfg'),
     walkFiles(path.join(sdkRoot, 'boards/openocd/soc'), '.cfg'),
     walkFiles(path.join(sdkRoot, 'boards/openocd/boards'), '.cfg'),
     walkFiles(path.join(sdkRoot, 'soc'), '_svd.xml'),
-    Promise.all(boards.map(async board => ({ board, yaml: await readText(path.join(board.directory, `${board.name}.yaml`)) })))
+    Promise.all(boards.map(async board => ({ board, yaml: await readText(path.join(board.directory, `${board.name}.yaml`)) }))),
+    Promise.all(boards.map(async board => {
+      const filename = path.join(board.directory, `${board.name}.cfg`);
+      return (await fs.stat(filename).catch(() => null))?.isFile() ? filename : null;
+    }))
   ]);
+  const customFiles = customBoardFiles.filter(Boolean);
+  const allBoardFiles = [...new Set([...boardFiles, ...customFiles])];
   const devices = new Set();
   const defaults = {};
   const values = list => list.map(filename => pathValue(filename, workspaceRoot));
@@ -115,19 +121,21 @@ async function debugCatalog(sdkRoot, workspaceRoot, boards) {
     const field = key => yaml.match(new RegExp(`^\\s+${key}:\\s*["']?([\\w.-]+)`, 'm'))?.[1] || '';
     const device = field('device');
     if (device) devices.add(device);
+    const customFile = customFiles.find(file => path.resolve(path.dirname(file)) === path.resolve(board.directory));
+    const boardFile = customFile || boardFiles.find(file => path.basename(file, '.cfg') === board.name);
     const configs = [
       probes.find(file => path.basename(file, '.cfg') === field('openocd-probe')),
       socs.find(file => path.basename(file, '.cfg') === field('openocd-soc')),
-      boardFiles.find(file => path.basename(file, '.cfg') === board.name)
+      boardFile
     ].filter(Boolean);
     defaults[board.name] = {
-      soc: board.soc, device, probeName: field('openocd-probe'), probeFile: values(configs.filter(file => probes.includes(file)))[0] || '', socConfig: values(configs.filter(file => socs.includes(file)))[0] || '', boardConfig: values(configs.filter(file => boardFiles.includes(file)))[0] || '', configFiles: values(configs).join('\n'),
+      soc: board.soc, device, probeName: field('openocd-probe'), probeFile: values(configs.filter(file => probes.includes(file)))[0] || '', socConfig: values(configs.filter(file => socs.includes(file)))[0] || '', boardConfig: values(configs.filter(file => boardFile && file === boardFile))[0] || '', configFiles: values(configs).join('\n'),
       svdFile: ''
     };
     const svd = svds.find(file => path.basename(file) === `${board.soc}_svd.xml`);
     if (svd) defaults[board.name].svdFile = pathValue(svd, workspaceRoot);
   }
-  return { devices: [...devices].sort(), probes: values(probes), socs: values(socs), boardFiles: values(boardFiles), svds: values(svds), defaults };
+  return { devices: [...devices].sort(), probes: values(probes), socs: values(socs), boardFiles: values(allBoardFiles), svds: values(svds), defaults };
 }
 
 module.exports = { FIELDS, SERVERS, debugSummary, valuesFromConfig, updateConfig, validateValues, debugCatalog, pathValue, lines };

@@ -77,6 +77,12 @@ class EnvironmentView {
           const toolchain = message.field === 'GNURISCV_TOOLCHAIN_PATH' ? await inspectToolchain(selected, { preferred: message.variant, triplet: this.explorer.targetTriplet() }) : null;
           this.post({ type: 'browse', field: message.field, value: toolchain?.variant ? toolchain.root : selected, toolchain });
         }
+      } else if (message.command === 'createProject') {
+        const created = await this.explorer.execute('createProject', {});
+        if (created && typeof this.explorer.getEnvironmentDraft === 'function') {
+          const model = await this.explorer.getEnvironmentDraft(false);
+          this.post({ type: 'environment', ...model });
+        }
       } else if (message.command === 'check' || message.command === 'save' || message.command === 'autoSave') {
         const strictVariant = !!message.strictVariant;
         const result = message.command !== 'check'

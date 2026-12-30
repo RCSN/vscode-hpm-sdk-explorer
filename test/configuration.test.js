@@ -170,3 +170,25 @@ test('a newly created settings file rewrites every managed setting despite a sta
   await applyPlan(fake, plan, 2, 'workspaceValue', { force: true });
   assert.deepEqual(writes, MANAGED_SETTINGS);
 });
+
+test('external project plans keep HPM_SDK_BASE but build inside the project root', () => {
+  const projectRoot = path.resolve('workspace', 'my_app');
+  const plan = createPlan(sdk, selection, {}, { projectRoot });
+  assert.equal(plan.buildDirectory, path.join(projectRoot, 'build').replace(/\\/g, '/'));
+  assert.equal(plan.buildRoot, projectRoot.replace(/\\/g, '/'));
+  assert.equal(plan.environment.HPM_SDK_BASE, sdk.replace(/\\/g, '/'));
+  assert.notEqual(plan.buildSignature, createPlan(sdk, selection, {}).buildSignature);
+});
+
+test('plans disable CMake Tools automatic kit scanning so Unspecified is used without a prompt', async () => {
+  const plan = createPlan(sdk, selection, {});
+  assert.equal(plan.enableAutomaticKitScan, false);
+  assert.equal(MANAGED_SETTINGS[0], 'enableAutomaticKitScan');
+  const fake = fakeConfiguration({});
+  await applyPlan(fake, plan, 2, 'workspaceValue');
+  assert.equal(fake.values.enableAutomaticKitScan, false);
+  const snapshot = snapshotSettings(fake, 'workspaceValue');
+  assert.deepEqual(snapshot.enableAutomaticKitScan, { exists: true, value: false });
+  await restoreSnapshot(fake, snapshot, 2);
+  assert.equal(fake.values.enableAutomaticKitScan, false);
+});

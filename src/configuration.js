@@ -8,6 +8,7 @@ const { slash } = require('./catalog');
 
 const MANAGED_VARIABLES = ['BOARD', 'BOARD_SEARCH_PATH', 'HPM_BUILD_TYPE', 'CMAKE_BUILD_TYPE'];
 const MANAGED_SETTINGS = [
+  'enableAutomaticKitScan',
   'configureOnEdit', 'automaticReconfigure', 'configureOnOpen', 'autoSelectActiveFolder',
   'useCMakePresets', 'configureArgs', 'configureSettings', 'configureEnvironment',
   'defaultVariants', 'buildDirectory', 'sourceDirectory', 'cmakePath', 'generator', 'environment'
@@ -55,10 +56,10 @@ function expandPath(value, sdkRoot, environment = process.env) {
   return value.replace(/\$\{workspaceFolder\}/g, sdkRoot).replace(/\$\{env[:.]([^}]+)\}/g, (_match, name) => lookup(name) || '');
 }
 
-function configurationIdentity(selection, environment, args, cache, tools) {
+function configurationIdentity(selection, environment, args, cache, tools, buildRoot) {
   return crypto.createHash('sha256').update(JSON.stringify({
     source: slash(selection.sample.directory), board: selection.board.name, boardPath: selection.board.searchPath,
-    memory: selection.memory, buildType: selection.buildType, environment, args, cache, tools
+    memory: selection.memory, buildType: selection.buildType, environment, args, cache, tools, buildRoot
   })).digest('hex').slice(0, 10);
 }
 
@@ -77,7 +78,7 @@ function sdkEnvironment(current, overrides = {}) {
   return { environment, configureEnvironment };
 }
 
-function createPlan(sdkRoot, selection, cmake) {
+function createPlan(sdkRoot, selection, cmake, options = {}) {
   if (!selection.sample || !selection.board || !selection.memory || !['Debug', 'Release'].includes(selection.buildType)) throw new Error(t("请先选择示例、开发板、运行模式和编译配置。"));
   const args = cleanArguments(cmake.configureArgs || []);
   const cache = { ...(cmake.configureSettings || {}) };
@@ -89,15 +90,16 @@ function createPlan(sdkRoot, selection, cmake) {
   const { environment, configureEnvironment } = sdkEnvironment(cmake, { HPM_SDK_BASE: slash(sdkRoot),
     ...(selection.toolchain ? { GNURISCV_TOOLCHAIN_PATH: slash(selection.toolchain) } : {}) });
   const tools = { cmakePath: cmake.cmakePath || 'cmake', generator: cmake.generator || 'Ninja', environment };
-  const identity = configurationIdentity(selection, configureEnvironment, args, cache, tools);
-  const buildDirectory = slash(path.resolve(sdkRoot, 'build'));
+  const buildRoot = slash(path.resolve(options.projectRoot || sdkRoot));
+  const identity = configurationIdentity(selection, configureEnvironment, args, cache, tools, buildRoot);
+  const buildDirectory = slash(path.join(buildRoot, 'build'));
   return {
-    configureOnEdit: false, automaticReconfigure: false, configureOnOpen: false, autoSelectActiveFolder: false,
+    configureOnEdit: false, automaticReconfigure: false, configureOnOpen: false, enableAutomaticKitScan: false, autoSelectActiveFolder: false,
     useCMakePresets: 'never', configureArgs: args, configureSettings: cache, configureEnvironment,
     defaultVariants: { buildType: { default: selection.buildType.toLowerCase(), choices: {
       debug: { short: 'Debug', buildType: 'debug' }, release: { short: 'Release', buildType: 'release' }
     } } },
-    ...tools, buildDirectory, sourceDirectory: slash(selection.sample.directory), buildSignature: identity
+    ...tools, buildRoot, buildDirectory, sourceDirectory: slash(selection.sample.directory), buildSignature: identity
   };
 }
 

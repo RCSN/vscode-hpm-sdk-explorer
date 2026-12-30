@@ -29,5 +29,8 @@
   "extension.contributes.configuration.properties.hpmExplorer.openocdPath.description": "OpenOCD executable, selectable in SDK Environment Configuration.",
   "extension.contributes.configuration.properties.hpmExplorer.language.description": "Extension display language. Follow VS Code by default; other languages fall back to English.",
   "extension.contributes.configuration.properties.hpmExplorer.language.enumDescriptions.0": "Follow VS Code",
-  "extension.contributes.configuration.properties.hpmExplorer.language.enumDescriptions.2": "Simplified Chinese"
+  "extension.contributes.configuration.properties.hpmExplorer.language.enumDescriptions.2": "Simplified Chinese",
+  "extension.contributes.commands.20.title": "New HPM SDK Project",
+  "extension.contributes.commands.21.title": "Make Project Self-contained (Localize SDK)",
+  "extension.contributes.commands.22.title": "Restore External SDK Reference"
 }

@@ -321,3 +321,19 @@ test('legacy FT2232 state without a user-selection marker follows HPM5100EVK CMS
   await restarted.selectProbe('board-default');
   assert.equal(restarted.settings().probeId,'dap');
 });
+
+test('custom boards in a project use their local OpenOCD board script', async t => {
+  const { root, write, board } = await fixture(t);
+  const projectRoot = path.join(root, 'project');
+  const customBoard = { name: 'my_board', soc: 'HPM5151', openocdProbe: 'cmsis_dap', directory: path.join(projectRoot, 'boards', 'my_board'), searchPath: path.join(projectRoot, 'boards') };
+  await write('project/boards/my_board/my_board.yaml', 'board:\n  soc: HPM5151\n  device: HPM5151xPEx\n  openocd-soc: hpm5100\n  openocd-probe: cmsis_dap\n');
+  await write('project/boards/my_board/my_board.cfg', '# custom board openocd config\n');
+  const choices = await debugCatalog(root, projectRoot, [board, customBoard]);
+  assert.equal(choices.defaults.my_board.boardConfig, '${workspaceFolder}/boards/my_board/my_board.cfg');
+  assert.deepEqual(choices.defaults.my_board.configFiles.split('\n'), [
+    path.join(root, 'boards/openocd/probes/cmsis_dap.cfg').replace(/\\/g, '/'),
+    path.join(root, 'boards/openocd/soc/hpm5100.cfg').replace(/\\/g, '/'),
+    '${workspaceFolder}/boards/my_board/my_board.cfg'
+  ]);
+  assert.ok(choices.boardFiles.includes('${workspaceFolder}/boards/my_board/my_board.cfg'));
+});

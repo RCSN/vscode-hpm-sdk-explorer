@@ -17,8 +17,10 @@ test('status items expose build selectors, exactly two debug controls without a 
   } } };
   const status = createStatusBar(vscode, context);
   status.update(state);
-  assert.deepEqual(items.map(item => item.command), ['hpmExplorer.selectSample', 'hpmExplorer.selectBoard', 'hpmExplorer.selectMemory', 'hpmExplorer.selectBuildType', 'hpmExplorer.selectCompiler', 'hpmExplorer.selectDebugProbe', 'hpmExplorer.debugConfiguration', 'hpmExplorer.environment']);
-  assert.ok(items.every(item => item.visible));
+  assert.deepEqual(items.map(item => item.command), ['hpmExplorer.selectSample', 'hpmExplorer.selectBoard', 'hpmExplorer.selectMemory', 'hpmExplorer.selectBuildType', 'hpmExplorer.selectCompiler', 'hpmExplorer.selectDebugProbe', 'hpmExplorer.debugConfiguration', 'hpmExplorer.environment', 'hpmExplorer.createProject']);
+  assert.ok(items.slice(0, 8).every(item => item.visible));
+  assert.equal(items[8].visible, false);
+  assert.ok(items.every(item => item.command !== 'hpmExplorer.localizeProject' && item.command !== 'hpmExplorer.unlocalizeProject'));
   assert.match(items[0].text, /master/);
   assert.equal(items[7].text, '$(tools) HPM_SDK环境配置');
   status.update({ ...state, selection: { ...state.selection, board: 'hpm6800evk', memory: 'ram', buildType: 'Release' } });
@@ -27,7 +29,7 @@ test('status items expose build selectors, exactly two debug controls without a 
   assert.match(items[3].text, /Release/);
   status.update({ ...state, workspace: null });
   assert.ok(items.every(item => !item.visible));
-  assert.equal(context.subscriptions.length, 8);
+  assert.equal(context.subscriptions.length, 9);
 });
 
 test('status compiler entry shows the selected variant and can switch between GCC, ZCC and Andes', () => {
@@ -135,4 +137,22 @@ test('adding a truncation suffix cannot introduce collisions across separate gro
   assert.equal(new Set(samples.map(item => item.statusLabel)).size, samples.length);
   assert.ok(samples.every(item => width(item.statusLabel) <= 30));
   assert.deepEqual(withSampleLabels([...input].reverse()).reverse(), samples);
+});
+
+test('external project and empty workspaces show the create-project entry and hide selection controls without SDK', () => {
+  const items = [];
+  const vscode = { StatusBarAlignment: { Left: 1 }, window: { createStatusBarItem() { const item = { show() { this.visible = true; }, hide() { this.visible = false; } }; items.push(item); return item; } } };
+  const status = createStatusBar(vscode, { subscriptions: [] });
+  status.update({ ...state, workspace: { name: 'app', path: '/work/app', kind: 'project' }, workspaceKind: 'project', sdkConfigured: true, selection: state.selection });
+  assert.equal(items[8].visible, false);
+  assert.ok(items.slice(0, 8).every(item => item.visible));
+  status.update({ ...state, workspace: { name: 'app', path: '/work/app', kind: 'project' }, workspaceKind: 'project', sdkConfigured: false, samples: [], selection: { ...state.selection, sampleId: '' } });
+  assert.equal(items[0].visible, false);
+  assert.equal(items[7].visible, true);
+  assert.equal(items[8].visible, false);
+  status.update({ ...state, workspace: { name: 'empty', path: '/work/empty', kind: 'empty' }, workspaceKind: 'empty', sdkConfigured: false, samples: [], selection: { sampleId: '', board: '', memory: 'flash_xip', buildType: 'Debug' } });
+  assert.equal(items[7].visible, true);
+  assert.equal(items[8].visible, true);
+  assert.match(items[8].text, /\$\(add\)/);
+  assert.equal(items[0].visible, false);
 });

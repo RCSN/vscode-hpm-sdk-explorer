@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="{{CSS_URI}}"><title>HPM SDK 环境配置</title>
 </head>
 <body><main>
-<header><div><span class="eyebrow">HPM SDK EXPLORER / ENVIRONMENT</span><h1>SDK 环境配置</h1><p>选择本机已安装的 SDK 和构建工具，缺少的工具可自动下载。</p></div><div><button id="download-missing" class="secondary" hidden>下载缺失工具</button> <button id="browse-package" class="secondary">选择环境包</button> <button id="detect" class="secondary">自动检测并保存</button></div></header>
+<header><div><span class="eyebrow">HPM SDK EXPLORER / ENVIRONMENT</span><h1>SDK 环境配置</h1><p>选择本机已安装的 SDK 和构建工具，缺少的工具可自动下载。</p></div><div><button id="create-project" class="secondary">新建 HPM SDK 工程</button> <button id="download-missing" class="secondary" hidden>下载缺失工具</button> <button id="browse-package" class="secondary">选择环境包</button> <button id="detect" class="secondary">自动检测并保存</button></div></header>
 <div class="extension-status"><span id="extension-state">正在检查依赖插件…</span><button id="install-extension" class="link" hidden>安装依赖插件</button></div>
 <div id="package-row" class="row" hidden><label for="environment-package">环境包<small>选择要使用的 sdk_env* 文件夹</small></label><select id="environment-package"></select></div>
 <div class="table" aria-label="SDK 环境参数">
@@ -19,7 +19,7 @@
 <div class="row"><label for="PYTHON3">PYTHON3<small>Python 3，需要安装 PyYAML</small></label><div><input id="PYTHON3" spellcheck="false" placeholder="Python 3 程序或其所在目录"><div class="row-actions"><p class="feedback" id="error-PYTHON3"></p></div></div><button class="browse" data-field="PYTHON3" aria-label="选择 Python 程序">…</button></div>
 <div class="row"><label for="HPM_SDK_TOOLCHAIN_VARIANT">HPM_SDK_TOOLCHAIN_VARIANT<small>与所选工具链对应</small></label><div><select id="HPM_SDK_TOOLCHAIN_VARIANT"><option value="gcc">gcc</option><option value="nds-gcc">Andes GCC (nds-gcc)</option><option value="nds-llvm">Andes LLVM (nds-llvm)</option><option value="zcc">zcc</option></select><p class="feedback" id="error-HPM_SDK_TOOLCHAIN_VARIANT"></p></div><span></span></div>
 </div>
-<p class="hint">七项环境均需配置。优先检测 sdk_env* 环境包，全部验证通过后自动保存；缺少的工具可点击“下载安装”，工具链按所选 HPM_SDK_TOOLCHAIN_VARIANT 下载对应版本，安装目录由你选择。构建产物统一放在所选 SDK 的 build 目录。</p>
+<p class="hint">七项环境均需配置。优先检测 sdk_env* 环境包，全部验证通过后自动保存；缺少的工具可点击“下载安装”，工具链按所选 HPM_SDK_TOOLCHAIN_VARIANT 下载对应版本，安装目录由你选择。SDK 工作区的构建产物放在 SDK 的 build 目录；外部工程使用工程目录下的 build。</p>
 <button id="reload-window" class="secondary" hidden>重新加载窗口</button>
 <div id="notice" role="status" aria-live="polite">环境项齐全且验证通过后会自动保存；缺少或无效的项目会标红提示。</div>
 <footer><span id="workspace">保存到当前工作区</span><div><button id="check" class="secondary">检查环境</button><button id="cancel" class="secondary">关闭</button><button id="save" class="primary">保存</button></div></footer>

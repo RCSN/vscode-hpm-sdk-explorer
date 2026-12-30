@@ -60,26 +60,52 @@ const t = window.HpmI18n.t;
 
   function render(next) {
     state = next;
+    const kind = state.workspaceKind || (state.workspace?.kind) || (state.workspace ? 'sdk' : '');
+    const empty = !state.workspace || kind === 'empty';
+    const projectMode = kind === 'project';
+    const sdkConfigured = state.sdkConfigured !== false;
+    const working = state.busy || state.scanning || state.checkingCompatibility;
     $('app').setAttribute('aria-busy', String(state.busy || state.scanning));
-    $('content').hidden = !state.workspace;
-    $('empty-workspace').hidden = !!state.workspace;
+    $('content').hidden = empty;
+    $('empty-workspace').hidden = !empty;
+    $('browser').hidden = kind !== 'sdk';
+    $('content').classList.toggle('project-mode', projectMode);
+    if (empty) {
+      const noWorkspace = !state.workspace;
+      text('empty-title', noWorkspace ? t("打开一个 HPM SDK") : t("新建 HPM SDK 工程"));
+      text('empty-description', noWorkspace ? t("在 VS Code 中打开 SDK 根目录，即可浏览示例和选择构建配置。") : t("当前工作区还没有 HPM SDK 工程。可以在这里创建工程并配置 SDK 环境。"));
+      $('empty-create').hidden = noWorkspace;
+    }
     text('workspace-name', state.workspace?.name || t("未选择 SDK 工作区"));
-    $('workspace').title = state.workspace?.path || t("选择 SDK 工作区");
+    const workspaceTitle = state.workspace
+      ? [state.workspace.path, state.workspace.sdk ? `${t("SDK")}: ${state.workspace.sdk.path}` : ''].filter(Boolean).join('\n')
+      : t("选择工作区（HPM SDK 或工程目录）");
+    $('workspace').title = workspaceTitle;
+    $('create-project-button').hidden = !state.workspace || kind === 'sdk';
     const sample = state.samples.find(item => item.id === state.selection.sampleId);
     const board = state.boards.find(item => item.name === state.selection.board);
     const unsupported = sample?.compatibility?.status === 'unsupported';
     const excludedTarget = `${state.selection.memory}_${state.selection.buildType}`.toLowerCase();
     const excludedMode = (sample?.compatibility?.excludedTargets || []).includes(excludedTarget);
-    const working = state.busy || state.scanning || state.checkingCompatibility;
+    const fixedBoard = projectMode && !!state.project?.fixedBoard;
+    const fixedMemory = projectMode && !!state.project?.fixedMemory;
+    text('sample-caption', projectMode ? t("当前工程") : t("示例工程"));
     text('sample-name', sample?.displayName || sample?.name || t("选择一个示例"));
-    text('sample-path', sample?.relativePath || t("从下方列表开始"));
+    text('sample-path', sample ? (projectMode ? sample.directory : sample.relativePath) : t("从下方列表开始"));
     $('selected-sample').title = sample?.displayName || sample?.name || t("选择一个示例");
+    const warningLines = [...(state.project?.warnings || [])];
+    if (fixedBoard) warningLines.unshift(t("工程 CMakeLists.txt 固定开发板：{0}", state.project.fixedBoard));
+    if (fixedMemory) warningLines.unshift(t("工程 CMakeLists.txt 固定运行模式：{0}", state.project.fixedMemory));
+    text('project-warning', warningLines.join('\n'));
+    $('project-warning').hidden = !warningLines.length;
     text('board-name', board?.name || state.selection.board || t("选择开发板"));
-    text('board-soc', board ? `${board.soc || t("SOC 未标注")}${board.searchPath ? t(" · 自定义板卡") : t(" · SDK 板卡")}` : t("自动发现 SDK 与自定义板卡"));
+    const boardHint = board ? `${board.soc || t("SOC 未标注")}${board.searchPath ? t(" · 自定义板卡") : t(" · SDK 板卡")}` : t("自动发现 SDK 与自定义板卡");
+    text('board-soc', fixedBoard ? `${boardHint} · ${t("工程固定")}` : boardHint);
     $('memory').replaceChildren(...state.modes.map(mode => option(mode.name, mode.name)));
     for (const item of $('memory').options) item.disabled = (sample?.compatibility?.excludedTargets || []).includes(`${item.value}_${state.selection.buildType}`.toLowerCase());
     $('memory').value = state.selection.memory;
-    text('memory-hint', state.modes.find(mode => mode.name === state.selection.memory)?.description || t("选择固件运行与链接方式"));
+    const memoryHint = state.modes.find(mode => mode.name === state.selection.memory)?.description || t("选择固件运行与链接方式");
+    text('memory-hint', fixedMemory ? `${memoryHint} · ${t("工程固定")}` : memoryHint);
     for (const button of document.querySelectorAll('[data-build-type]')) button.setAttribute('aria-pressed', String(button.dataset.buildType === state.selection.buildType));
     text('selection-state', state.busy ? t("处理中") : state.configured ? t("已配置") : state.applied ? t("待配置") : sample ? t("待应用") : t("待选择"));
     $('selection-state').classList.toggle('pending', !state.configured);
@@ -87,6 +113,9 @@ const t = window.HpmI18n.t;
     $('toolchain-name').title = state.toolchain || t("选择 GNURISCV_TOOLCHAIN_PATH 目录");
     $('toolchain-dot').classList.toggle('missing', !state.toolchain);
     text('output-path', state.buildDirectory || t("选择示例与开发板后显示"));
+    text('build-explanation', projectMode
+      ? t("使用当前工程目录下的 build。切换配置时自动删除旧构建产物，再重新配置。")
+      : t("统一使用 SDK 根目录下的 build。切换配置时自动删除旧构建产物，再重新配置。"));
     text('notice', unsupported ? t("{0} 不支持当前示例：{1}。请选择其他示例或板卡。", state.selection.board, sample.compatibility.reason) : excludedMode ? t("当前示例排除了 {0}/{1}，请选择其他运行模式或编译配置。", state.selection.memory, state.selection.buildType) : state.message || t("选择参数后，点击“应用选择”同步到 CMake Tools。"));
     $('notice').classList.toggle('error', state.error || unsupported || excludedMode);
     text('operation-state', state.scanning ? t("扫描中…") : state.busy ? t("处理中…") : state.error ? t("操作未完成") : t("就绪"));
@@ -104,7 +133,16 @@ const t = window.HpmI18n.t;
       languageButton.title = nextLanguage() === 'en' ? t('切换为英文') : t('切换为简体中文');
       languageButton.setAttribute('aria-label', languageButton.title);
     }
-    for (const id of ['apply', 'configure', 'build']) $(id).disabled = !!working || !sample || !board || unsupported || excludedMode;
+    if (projectMode && state.samples.length <= 1) $('selected-sample').disabled = true;
+    if (fixedBoard) $('board').disabled = true;
+    if (fixedMemory) $('memory').disabled = true;
+    const canBuild = !!state.workspace && kind !== 'empty' && sdkConfigured;
+    for (const id of ['apply', 'configure', 'build']) $(id).disabled = !!working || !sample || !board || unsupported || excludedMode || !canBuild;
+    const localizeAvailable = projectMode && !!sample && sdkConfigured;
+    $('localize-project').hidden = !localizeAvailable || !!state.project?.localized;
+    $('unlocalize-project').hidden = !localizeAvailable || !state.project?.localized;
+    $('localize-project-main').hidden = !localizeAvailable || !!state.project?.localized;
+    $('unlocalize-project-main').hidden = !localizeAvailable || !state.project?.localized;
     renderList();
   }
 
