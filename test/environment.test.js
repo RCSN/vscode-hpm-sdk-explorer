@@ -244,7 +244,7 @@ test('Linux shared library errors that cannot be repaired keep an install hint',
 
 test('an explicitly selected toolchain variant is never overwritten by the compiler in the directory', async t => {
   const { root, values } = await fixture(t);
-  const strict = await validateEnvironment({ ...values, HPM_SDK_TOOLCHAIN_VARIANT: 'zcc' }, { workspaceRoot: root, execute: false, strictVariant: true });
+  const strict = await validateEnvironment({ ...values, HPM_SDK_TOOLCHAIN_VARIANT: 'zcc' }, { workspaceRoot: root, environment: { PATH: '' }, execute: false, strictVariant: true });
   assert.equal(strict.valid, false);
   assert.equal(strict.values.HPM_SDK_TOOLCHAIN_VARIANT, 'zcc');
   assert.equal(strict.toolchain.variant, '');
@@ -260,12 +260,12 @@ test('an explicitly selected toolchain variant is never overwritten by the compi
 
 test('strict variant errors prompt to download the requested toolchain', async t => {
   const { root, values } = await fixture(t);
-  const andes = await validateEnvironment({ ...values, HPM_SDK_TOOLCHAIN_VARIANT: 'nds-gcc' }, { workspaceRoot: root, execute: false, strictVariant: true });
+  const andes = await validateEnvironment({ ...values, HPM_SDK_TOOLCHAIN_VARIANT: 'nds-gcc' }, { workspaceRoot: root, environment: { PATH: '' }, execute: false, strictVariant: true });
   assert.equal(andes.valid, false);
   assert.equal(andes.values.HPM_SDK_TOOLCHAIN_VARIANT, 'nds-gcc');
   assert.match(andes.errors.HPM_SDK_TOOLCHAIN_VARIANT, /Andes GCC/);
   assert.match(andes.errors.HPM_SDK_TOOLCHAIN_VARIANT, /下载安装/);
-  const empty = await validateEnvironment({ ...values, GNURISCV_TOOLCHAIN_PATH: '', HPM_SDK_TOOLCHAIN_VARIANT: 'zcc' }, { workspaceRoot: root, execute: false, strictVariant: true });
+  const empty = await validateEnvironment({ ...values, GNURISCV_TOOLCHAIN_PATH: '', HPM_SDK_TOOLCHAIN_VARIANT: 'zcc' }, { workspaceRoot: root, environment: { PATH: '' }, execute: false, strictVariant: true });
   assert.equal(empty.valid, false);
   assert.equal(empty.values.HPM_SDK_TOOLCHAIN_VARIANT, 'zcc');
   assert.match(empty.errors.GNURISCV_TOOLCHAIN_PATH, /ZCC/);

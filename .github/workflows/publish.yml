@@ -145,8 +145,50 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  test-linux:
+    if: github.event_name != 'release' || github.event.release.prerelease == false
+    runs-on: ubuntu-latest
+    env:
+      HPM_SDK_BASE: ${{ github.workspace }}/.test-workspace/ci-sdk
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Check out extension source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag || github.ref }}
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install SDK checker dependency
+        run: python -m pip install PyYAML==6.0.2
+
+      - name: Fetch SDK metadata for compatibility tests
+        uses: actions/checkout@v4
+        with:
+          repository: hpmicro/hpm_sdk
+          ref: ed6508f4ef2c5afaa0364cfbda77598a69e5c794
+          path: .test-workspace/ci-sdk
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            boards/hpm5100evk
+            soc
+            samples/audio_codec/decoder_mp3
+
+      - name: Run unit and SDK compatibility tests on Linux
+        run: npm test
+
   publish:
-    needs: build
+    needs: [build, test-linux]
     if: github.repository == 'RCSN/vscode-hpm-sdk-explorer' && (github.event_name == 'release' || github.event_name == 'workflow_dispatch')
     runs-on: windows-latest
     concurrency:

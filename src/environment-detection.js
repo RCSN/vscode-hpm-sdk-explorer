@@ -258,7 +258,14 @@ function platformToolCandidates(key) {
 }
 
 function pythonHasYaml(executable) {
-  return new Promise(resolve => execFile(executable, ['-c', 'import yaml'], { windowsHide: true, timeout: 2500 }, error => resolve(!error)));
+  return new Promise(resolve => {
+    try {
+      execFile(executable, ['-c', 'import yaml'], { windowsHide: true, timeout: 2500 }, error => resolve(!error));
+    } catch {
+      // Windows can throw synchronously for an invalid executable discovered on disk.
+      resolve(false);
+    }
+  });
 }
 
 function scoreToolchain(root, variant) {

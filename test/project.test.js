@@ -38,7 +38,7 @@ project(my_app)
   assert.equal(parsed.projectName, 'my_app');
   assert.equal(parsed.fixedBoard, 'custom_board');
   assert.equal(parsed.fixedMemory, '');
-  assert.deepEqual(parsed.boardSearchPaths, ['/work/app/boards', '/work/app/extra boards']);
+  assert.deepEqual(parsed.boardSearchPaths, ['boards', 'extra boards'].map(name => path.resolve('/work/app', name).replace(/\\/g, '/')));
   assert.equal(project.parseProjectCmake('# find_package(hpm-sdk)', '/work/app'), null);
 });
 
