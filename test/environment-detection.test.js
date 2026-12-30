@@ -162,7 +162,8 @@ test('all-disk discovery finds a standalone SDK, tools and toolchain outside sdk
   await file(`tools-custom/python3/bin/python3${suffix}`);
   await file(`tools-custom/openocd/local/bin/openocd${suffix}`);
   await file(`toolchains-custom/riscv-gcc/bin/riscv32-unknown-elf-gcc${suffix}`);
-  const found = await discoverEnvironment({ fallback: {}, workspaceRoot: root, environment: cleanEnvironment, roots: [root] });
+  // Exercise the disk-search fallback even when the Linux host has system tools installed.
+  const found = await discoverEnvironment({ fallback: {}, workspaceRoot: root, environment: cleanEnvironment, roots: [root], systemToolCandidates: () => [] });
   assert.equal(found.values.HPM_SDK_BASE, path.join(root, 'apps/vendor/hpm_sdk').replace(/\\/g, '/'));
   assert.equal(found.values.GNURISCV_TOOLCHAIN_PATH, path.join(root, 'toolchains-custom/riscv-gcc').replace(/\\/g, '/'));
   assert.equal(found.values.HPM_SDK_TOOLCHAIN_VARIANT, 'gcc');

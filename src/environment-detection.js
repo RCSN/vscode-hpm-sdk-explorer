@@ -297,7 +297,7 @@ function chooseToolchainCandidate(candidates, { preferred, lockVariant = false }
   return entries[0] || null;
 }
 
-async function discoverEnvironment({ fallback = {}, pinned = {}, workspaceRoot = process.cwd(), environment = process.env, triplet = 'riscv32-unknown-elf', hints = [], roots, packages: knownPackages, packageRoot = '', preferPackage = false, strictVariant = false, signal } = {}) {
+async function discoverEnvironment({ fallback = {}, pinned = {}, workspaceRoot = process.cwd(), environment = process.env, triplet = 'riscv32-unknown-elf', hints = [], roots, packages: knownPackages, packageRoot = '', preferPackage = false, strictVariant = false, signal, systemToolCandidates = platformToolCandidates } = {}) {
   const values = Object.fromEntries(FIELDS.map(key => [key, String(fallback[key] || '')]));
   const errors = {};
   const resolved = {};
@@ -403,7 +403,7 @@ async function discoverEnvironment({ fallback = {}, pinned = {}, workspaceRoot =
   if (missingTools.length && !packagesProvided) {
     for (const key of [...missingTools]) {
       if (pinned[key]) continue;
-      for (const candidate of platformToolCandidates(key)) {
+      for (const candidate of systemToolCandidates(key)) {
         if (!await isFile(candidate)) continue;
         if (key === 'PYTHON3' && !await pythonHasYaml(candidate)) continue;
         values[key] = slash(candidate);
