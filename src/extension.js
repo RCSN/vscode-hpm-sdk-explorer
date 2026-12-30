@@ -811,6 +811,21 @@ class Explorer {
     return this.pickSdkRoot();
   }
 
+  async activateCmakeToolsProject() {
+    const extension = vscode.extensions.getExtension('ms-vscode.cmake-tools');
+    if (!extension) return false;
+    try {
+      await extension.activate();
+      if (!extension.isActive) return false;
+      await vscode.commands.executeCommand('cmake.setKitByName', '__unspec__', this.folder);
+      await vscode.commands.executeCommand('cmake.statusbar.update');
+      return true;
+    } catch (error) {
+      this.output.appendLine(t("CMake Tools 工程初始化失败：{0}", error.message || String(error)));
+      return false;
+    }
+  }
+
   async createProject(payload = {}) {
     const folder = this.folder || vscode.workspace.workspaceFolders?.[0];
     if (!folder) throw new Error(t("请先在 VS Code 中打开一个工作区文件夹，再新建 HPM SDK 工程。"));
@@ -892,12 +907,16 @@ class Explorer {
           await this.debugView.syncSafely();
           await this.refreshCompatibility();
         }
+        await this.apply().catch(error => {
+          this.output.appendLine(t("初始配置同步失败：{0}", error.message || String(error)));
+        });
         this.message = customBoard
           ? t("工程已创建并已选择自定义板卡 {0}。", customBoard.name)
-          : t("工程已创建。点击“应用选择”或“配置并编译”继续。");
+          : t("工程已创建并已同步配置。点击状态栏“生成”或侧栏“配置并编译”开始构建。");
         await this.persist();
         this.publish();
       }
+      await this.activateCmakeToolsProject();
       await vscode.window.showTextDocument(vscode.Uri.file(path.join(target, 'src', 'main.c')), { preview: false }).catch(() => {});
       void vscode.window.showInformationMessage(t("已创建 HPM SDK 工程：{0}", created.directory), t("配置并编译")).then(action => {
         if (action === t("配置并编译")) void this.execute('build');
