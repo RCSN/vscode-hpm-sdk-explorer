@@ -280,3 +280,13 @@ test('a strict variant still accepts a directory that contains the requested com
   assert.equal(result.values.HPM_SDK_TOOLCHAIN_VARIANT, 'zcc');
   assert.equal(result.values.GNURISCV_TOOLCHAIN_PATH, path.join(root, 'zcc'));
 });
+
+test('environment plans use the project build directory when a project root is supplied', async t => {
+  const { root, values } = await fixture(t);
+  const projectRoot = path.join(root, 'my_app');
+  const plan = createEnvironmentPlan(values, {}, { projectRoot });
+  assert.equal(plan.buildDirectory, path.join(projectRoot, 'build').replace(/\\/g, '/'));
+  assert.equal(createEnvironmentPlan(values, {}).buildDirectory, path.join(root, 'sdk', 'build').replace(/\\/g, '/'));
+  assert.equal(plan.enableAutomaticKitScan, false);
+  assert.equal(createEnvironmentPlan(values, {}).enableAutomaticKitScan, false);
+});

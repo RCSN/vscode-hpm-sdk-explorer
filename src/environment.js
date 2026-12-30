@@ -37,7 +37,7 @@ async function resolveExecutable(value, names, { workspaceRoot = process.cwd(), 
   const candidate = path.resolve(workspaceRoot, input);
   if (await isFile(candidate)) return slash(candidate);
   if (await isDirectory(candidate)) {
-    for (const name of names) for (const directory of [candidate, path.join(candidate, 'bin')]) {
+    for (const name of names) for (const directory of [candidate, path.join(candidate, 'bin'), path.join(candidate, 'local', 'bin')]) {
       const filename = path.join(directory, name + suffix);
       if (await isFile(filename)) return slash(filename);
     }
@@ -155,7 +155,7 @@ function composePath(directories, base) {
   return [...unique.values()].join(path.delimiter);
 }
 
-function createEnvironmentPlan(values, current = {}) {
+function createEnvironmentPlan(values, current = {}, { projectRoot = '' } = {}) {
   const settings = { ...(current.configureSettings || {}) };
   Object.assign(settings, { CMAKE_MAKE_PROGRAM: values.NINJA, python_exec: values.PYTHON3, PYTHON_EXECUTABLE: values.PYTHON3 });
   const { environment: common, configureEnvironment: configure } = sdkEnvironment(current);
@@ -171,10 +171,10 @@ function createEnvironmentPlan(values, current = {}) {
   Object.assign(common, bindings);
   common.PATH = composePath([path.dirname(values.CMAKE), path.dirname(values.NINJA), path.dirname(values.PYTHON3), path.join(values.GNURISCV_TOOLCHAIN_PATH, 'bin'), ...(values.OPENOCD ? [path.dirname(values.OPENOCD)] : [])], base);
   return {
-    ...current, configureOnEdit: false, configureOnOpen: false, automaticReconfigure: false, autoSelectActiveFolder: false,
+    ...current, configureOnEdit: false, configureOnOpen: false, automaticReconfigure: false, enableAutomaticKitScan: false, autoSelectActiveFolder: false,
     useCMakePresets: 'never', cmakePath: values.CMAKE, generator: 'Ninja', environment: common,
     configureArgs: cleanArguments(current.configureArgs || [], ['CMAKE_MAKE_PROGRAM', 'python_exec', 'PYTHON_EXECUTABLE']),
-    configureSettings: settings, configureEnvironment: configure, buildDirectory: slash(path.join(values.HPM_SDK_BASE, 'build'))
+    configureSettings: settings, configureEnvironment: configure, buildDirectory: slash(path.join(projectRoot || values.HPM_SDK_BASE, 'build'))
   };
 }
 

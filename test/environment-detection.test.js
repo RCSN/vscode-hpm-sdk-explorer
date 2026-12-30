@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { findEnvironmentPackages, discoverEnvironment } = require('../src/environment-detection');
+const { findEnvironmentPackages, findSdkRoots, discoverEnvironment } = require('../src/environment-detection');
 const { validateEnvironment } = require('../src/environment');
 
 async function fixture(t) {
@@ -151,4 +151,47 @@ test('an explicitly requested toolchain variant is not replaced by the only comp
   assert.match(found.errors.HPM_SDK_TOOLCHAIN_VARIANT, /下载安装/);
   const loose = await discoverEnvironment({ fallback: { HPM_SDK_TOOLCHAIN_VARIANT: 'zcc' }, packages: [base], workspaceRoot: root, environment: cleanEnvironment });
   assert.equal(loose.values.HPM_SDK_TOOLCHAIN_VARIANT, 'gcc');
+});
+
+
+test('all-disk discovery finds a standalone SDK, tools and toolchain outside sdk_env packages', async t => {
+  const { root, file, suffix } = await fixture(t);
+  await file('apps/vendor/hpm_sdk/cmake/application.cmake');
+  await file(`tools-custom/cmake/bin/cmake${suffix}`);
+  await file(`tools-custom/ninja/ninja${suffix}`);
+  await file(`tools-custom/python3/bin/python3${suffix}`);
+  await file(`tools-custom/openocd/local/bin/openocd${suffix}`);
+  await file(`toolchains-custom/riscv-gcc/bin/riscv32-unknown-elf-gcc${suffix}`);
+  const found = await discoverEnvironment({ fallback: {}, workspaceRoot: root, environment: cleanEnvironment, roots: [root] });
+  assert.equal(found.values.HPM_SDK_BASE, path.join(root, 'apps/vendor/hpm_sdk').replace(/\\/g, '/'));
+  assert.equal(found.values.GNURISCV_TOOLCHAIN_PATH, path.join(root, 'toolchains-custom/riscv-gcc').replace(/\\/g, '/'));
+  assert.equal(found.values.HPM_SDK_TOOLCHAIN_VARIANT, 'gcc');
+  assert.equal(found.values.CMAKE, path.join(root, `tools-custom/cmake/bin/cmake${suffix}`).replace(/\\/g, '/'));
+  assert.equal(found.values.NINJA, path.join(root, `tools-custom/ninja/ninja${suffix}`).replace(/\\/g, '/'));
+  assert.equal(found.values.OPENOCD, path.join(root, `tools-custom/openocd/local/bin/openocd${suffix}`).replace(/\\/g, '/'));
+  assert.ok(found.values.PYTHON3);
+  const checked = await validateEnvironment(found.values, { workspaceRoot: root, environment: cleanEnvironment, execute: false });
+  assert.equal(checked.valid, true, JSON.stringify(checked.errors));
+});
+
+test('all-disk discovery prefers a real SDK over localized copies in the same search tree', async t => {
+  const { root, file } = await fixture(t);
+  await file('project/hpm_sdk_localized_for_hpm5100evk/cmake/application.cmake');
+  await file('vendor/hpm_sdk/cmake/application.cmake');
+  const roots = await findSdkRoots({ roots: [root] });
+  assert.equal(roots.sdks[0], path.join(root, 'vendor/hpm_sdk').replace(/\\/g, '/'));
+  assert.ok(roots.localized.includes(path.join(root, 'project/hpm_sdk_localized_for_hpm5100evk').replace(/\\/g, '/')));
+  const found = await discoverEnvironment({ fallback: {}, workspaceRoot: root, environment: cleanEnvironment, roots: [root] });
+  assert.equal(found.values.HPM_SDK_BASE, path.join(root, 'vendor/hpm_sdk').replace(/\\/g, '/'));
+});
+
+test('all-disk toolchain discovery does not classify an Andes alias directory as plain GCC', async t => {
+  const { root, file, suffix } = await fixture(t);
+  await file('sdk/cmake/application.cmake');
+  await file(`andes/nds32le-elf/bin/riscv32-unknown-elf-gcc${suffix}`);
+  await file(`andes/nds32le-elf/bin/riscv32-elf-gcc${suffix}`);
+  await file(`andes/nds32le-elf/bin/riscv32-elf-clang${suffix}`);
+  const found = await discoverEnvironment({ fallback: {}, workspaceRoot: root, environment: cleanEnvironment, roots: [root] });
+  assert.equal(found.values.GNURISCV_TOOLCHAIN_PATH, path.join(root, 'andes/nds32le-elf').replace(/\\/g, '/'));
+  assert.equal(found.values.HPM_SDK_TOOLCHAIN_VARIANT, 'nds-gcc');
 });

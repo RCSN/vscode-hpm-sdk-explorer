@@ -21,6 +21,16 @@ class EnvironmentSetup {
     this.state = { status: 'checking', errors: {}, values: {}, packages: [] };
   }
   get folder() { return this.explorer.folder || this.vscode.workspace.workspaceFolders?.[0]; }
+  get isSdkWorkspace() {
+    if (typeof this.explorer.isSdkWorkspace === 'boolean') return this.explorer.isSdkWorkspace;
+    if (typeof this.explorer.workspaceKind === 'string' && this.explorer.workspaceKind) return this.explorer.workspaceKind === 'sdk';
+    if (typeof this.explorer.folderIsSdk === 'boolean') return this.explorer.folderIsSdk;
+    return true;
+  }
+  get nonSdkWorkspace() { return !this.isSdkWorkspace; }
+  readySignature(values) {
+    return FIELDS.map(key => `${key}=${key === 'HPM_SDK_TOOLCHAIN_VARIANT' ? values?.[key] || '' : normalized(values?.[key] || '')}`).join('\n');
+  }
   get packageKey() { return `environmentPackage:${this.folder?.uri.toString()}`; }
   get preferencesKey() { return `environmentPreferences:${this.folder?.uri.toString()}`; }
   preferences() { return this.context.workspaceState.get(this.preferencesKey, { policy: 0, manual: {} }); }
@@ -60,7 +70,9 @@ class EnvironmentSetup {
     return manual;
   }
   async saveUser(values, changedFields = FIELDS, options = {}) {
-    return this.detect({ ...options, values, changedFields, notify: false });
+    const result = await this.detect({ ...options, values, changedFields, notify: false });
+    if (result?.valid) await this.context.workspaceState.update('environmentReadyNotice', this.readySignature(result.values));
+    return result;
   }
   async clearPreferences() {
     await this.context.workspaceState.update(this.preferencesKey, undefined);
@@ -78,28 +90,38 @@ class EnvironmentSetup {
   }
   async startup() {
     if (!this.folder) { this.state = { ...this.state, status: 'unconfigured' }; return; }
-    const settings = this.vscode.workspace.getConfiguration('hpmExplorer', this.folder.uri);
-    // An unrelated project still has a configuration entry, but is never silently
-    // converted into an SDK workspace just because a bundle exists on the machine.
-    if (!this.explorer.folder && !settings.get('sdkPath', '') && !/^sdk_env/i.test(path.basename(this.folder.uri.fsPath))) {
-      this.state = { ...this.state, status: 'unconfigured', errors: { HPM_SDK_BASE: t("请选择 SDK 根目录，或点击自动检测。") } };
-      this.explorer.publish(); return;
-    }
-    return this.detect();
+    return this.detect({ startup: true });
   }
-  async report(result, notify = true) {
+  async notifyReady(result) {
+    const signature = this.readySignature(result.values);
+    if (this.context.workspaceState.get('environmentReadyNotice') === signature) return;
+    await this.context.workspaceState.update('environmentReadyNotice', signature);
+    void this.vscode.window.showInformationMessage(
+      t("已自动检测并配置 HPM SDK 环境：{0}。当前工作区不是 HPM SDK 工作区，可点击“打开环境配置”查看或修改，修改后会自动保存。", result.values?.HPM_SDK_BASE || ''),
+      t("打开环境配置")
+    ).then(action => {
+      if (action === t("打开环境配置")) this.explorer.openEnvironment();
+    });
+  }
+  async report(result, notify = true, { startup = false } = {}) {
     const status = result.valid ? 'ready' : 'missing';
     this.state = { ...this.state, ...result, status };
     if (result.valid) {
       this.validFingerprint = await this.fingerprint(result.values);
       await this.context.workspaceState.update('environmentWarning', undefined);
+      if (startup && this.nonSdkWorkspace) await this.notifyReady(result);
+    } else {
+      await this.context.workspaceState.update('environmentReadyNotice', undefined);
     }
     this.explorer.publish();
     if (!result.valid && notify) {
       const description = Object.entries(result.errors || {}).map(([key, message]) => key.startsWith('_') ? message : `${key}：${message}`).join('\n');
       if (this.context.workspaceState.get('environmentWarning') !== description) {
         await this.context.workspaceState.update('environmentWarning', description);
-        void this.vscode.window.showWarningMessage(t("HPM SDK 环境未就绪：{0}", description), t("打开环境配置")).then(action => {
+        const message = this.nonSdkWorkspace
+          ? t("当前工作区不是 HPM SDK 工作区，HPM SDK 环境未就绪：{0}", description)
+          : t("HPM SDK 环境未就绪：{0}", description);
+        void this.vscode.window.showWarningMessage(message, t("打开环境配置")).then(action => {
           if (action === t("打开环境配置")) this.explorer.openEnvironment();
         });
       }
@@ -126,10 +148,10 @@ class EnvironmentSetup {
       }
     }
   }
-  async detectOnce({ values: input, changedFields = [], packageRoot = '', notify = true, scan = false, strictVariant = false } = {}) {
+  async detectOnce({ values: input, changedFields = [], packageRoot = '', notify = true, scan = false, strictVariant = false, startup = false } = {}) {
     this.state = { ...this.state, status: 'checking' }; this.explorer.publish();
     try {
-      if (!this.folder) return await this.report({ valid: false, values: {}, errors: { _global: t("请先打开一个工作区文件夹。") } }, notify);
+      if (!this.folder) return await this.report({ valid: false, values: {}, errors: { _global: t("请先打开一个工作区文件夹。") } }, notify, { startup });
       const initial = await this.explorer.getEnvironmentDraft(false, false);
       const preferences = this.preferences();
       let manual = this.userOverrides(initial.values, preferences, input, changedFields);
@@ -139,7 +161,7 @@ class EnvironmentSetup {
       const strict = !!strictVariant && !packageRoot;
       const fallback = { ...initial.values, ...(input || {}), ...manual };
       const registration = this.explorer.environmentRegistration();
-      if (registration.reloadRequired) return await this.report({ valid: false, values: fallback, errors: { _global: registration.message }, ...registration }, notify);
+      if (registration.reloadRequired) return await this.report({ valid: false, values: fallback, errors: { _global: registration.message }, ...registration }, notify, { startup });
       const plugin = this.vscode.workspace.getConfiguration('hpmExplorer', this.folder.uri);
       const variables = this.variables;
       const pinned = Object.fromEntries(Object.keys(manual).map(key => [key, true]));
@@ -178,15 +200,16 @@ class EnvironmentSetup {
       if (!this.vscode.extensions.getExtension('ms-vscode.cmake-tools')) {
         checked.errors._extension = t("尚未安装 CMake Tools，自动安装未成功。请打开环境配置并点击“安装依赖插件”。"); checked.valid = false;
       }
-      if (!checked.valid) return await this.report(checked, notify);
-      const plan = createEnvironmentPlan(checked.values, this.explorer.cmakeValues());
+      if (!checked.valid) return await this.report(checked, notify, { startup });
+      const projectRoot = typeof this.explorer.environmentProjectRoot === 'function' ? this.explorer.environmentProjectRoot() : '';
+      const plan = createEnvironmentPlan(checked.values, this.explorer.cmakeValues(), { projectRoot });
       const alreadySaved = !!this.explorer.folder && matchesPlan(plan, this.explorer.cmakeValues()) &&
         normalized(plugin.get('sdkPath', '')) === normalized(checked.values.HPM_SDK_BASE) &&
         normalized(plugin.get('pythonPath', '')) === normalized(checked.values.PYTHON3) &&
         normalized(plugin.get('openocdPath', '')) === normalized(checked.values.OPENOCD);
       if (!alreadySaved) {
         const saved = await this.explorer.saveEnvironment(checked.values, { validation: checked });
-        if (!saved.valid) return await this.report({ ...checked, ...saved }, notify);
+        if (!saved.valid) return await this.report({ ...checked, ...saved }, notify, { startup });
       }
       if (found.packageRoot) await this.context.workspaceState.update(this.packageKey, found.packageRoot);
       await this.context.workspaceState.update(this.preferencesKey, {
@@ -195,9 +218,9 @@ class EnvironmentSetup {
       });
       const result = { ...checked, saved: true, message: alreadySaved ? t("SDK 环境已就绪。") : t("SDK 环境已自动检测并保存。") };
       this.explorer.output.appendLine(result.message);
-      return await this.report(result, false);
+      return await this.report(result, false, { startup });
     } catch (error) {
-      return await this.report({ valid: false, values: this.state.values || {}, errors: { _global: t("环境自动配置未完成：{0}", error.message) } }, notify);
+      return await this.report({ valid: false, values: this.state.values || {}, errors: { _global: t("环境自动配置未完成：{0}", error.message) } }, notify, { startup });
     }
   }
   async requireReady() {

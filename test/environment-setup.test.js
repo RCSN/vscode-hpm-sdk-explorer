@@ -8,16 +8,18 @@ const ROOT = process.platform === 'win32' ? 'D:/' : '/';
 const P = value => ROOT + value;
 
 function store() { const values = new Map(); return { get: (key, fallback) => values.has(key) ? values.get(key) : fallback, async update(key, value) { if (value === undefined) values.delete(key); else values.set(key, value); } }; }
-function fixture({ missing = false, installed = true, folderAvailable = true } = {}) {
+function fixture({ missing = false, installed = true, folderAvailable = true, nonSdk = false } = {}) {
   const values = { HPM_SDK_BASE: P('sdk'), GNURISCV_TOOLCHAIN_PATH: P('toolchain'), CMAKE: P('cmake.exe'), NINJA: P('ninja.exe'), PYTHON3: P('python.exe'), OPENOCD: missing ? '' : P('openocd.exe'), HPM_SDK_TOOLCHAIN_VARIANT: 'gcc' };
   const folder = { uri: { fsPath: P('sdk'), toString: () => 'file:///D:/sdk' } };
   let cmakeValues = { cmakePath: values.CMAKE, environment: { ...values }, configureSettings: {} };
   const plugin = {};
   const notifications = [];
+  const infos = [];
   const context = { workspaceState: store(), globalState: store() };
   let saves = 0;
   const explorer = {
     folder: folderAvailable ? folder : undefined, selection: { toolchain: values.GNURISCV_TOOLCHAIN_PATH },
+    isSdkWorkspace: !nonSdk, workspaceKind: nonSdk ? 'empty' : 'sdk',
     publish() {}, output: { appendLine() {} }, targetTriplet: () => 'riscv32-unknown-elf',
     async getEnvironmentDraft() { return { values: { ...values } }; },
     environmentRegistration: () => ({ reloadRequired: false }),
@@ -29,10 +31,13 @@ function fixture({ missing = false, installed = true, folderAvailable = true } =
   const vscode = {
     workspace: { workspaceFolders: [folder], getConfiguration(section) { const source = section === 'cmake' ? cmakeValues : plugin; return { get: (key, fallback) => source[key] ?? fallback, inspect: key => ({ workspaceValue: source[key] }) }; } },
     extensions: { getExtension: () => installed ? {} : undefined },
-    window: { async showWarningMessage(message) { notifications.push(message); } }
+    window: {
+      async showWarningMessage(message) { notifications.push(message); },
+      async showInformationMessage(message, ...buttons) { infos.push({ message, buttons }); return undefined; }
+    }
   };
   const setup = new EnvironmentSetup(explorer, context, vscode, { discover: async () => ({ values: { ...values }, errors: {}, packages: [], packageRoot: '' }) });
-  return { setup, explorer, values, context, vscode, notifications, saves: () => saves };
+  return { setup, explorer, values, context, vscode, notifications, infos, saves: () => saves };
 }
 
 test('complete validated environments automatically save once and repeated startup checks do not rewrite settings', async () => {
@@ -63,11 +68,54 @@ test('missing CMake Tools prevents automatic writes and provides an actionable r
   assert.equal(f.saves(), 0);
 });
 
-test('an unrelated workspace is not silently configured as an SDK at startup', async () => {
-  const f = fixture({ folderAvailable: false });
+test('a non-SDK workspace auto-detects and saves the environment at startup and notifies once', async () => {
+  const f = fixture({ nonSdk: true });
+  const result = await f.setup.startup();
+  assert.equal(result.valid, true);
+  assert.equal(f.setup.state.status, 'ready');
+  assert.equal(f.saves(), 1);
+  assert.equal(f.notifications.length, 0);
+  assert.equal(f.infos.length, 1);
+  assert.ok(f.infos[0].message.includes(P('sdk')));
+  assert.match(f.infos[0].message, /不是 HPM SDK 工作区/);
+  assert.ok(f.infos[0].buttons.includes('打开环境配置'));
   await f.setup.startup();
-  assert.equal(f.setup.state.status, 'unconfigured');
+  assert.equal(f.infos.length, 1);
+});
+
+test('a non-SDK workspace without a configured environment warns at startup', async () => {
+  const f = fixture({ nonSdk: true, missing: true });
+  const result = await f.setup.startup();
+  assert.equal(result.valid, false);
+  assert.equal(f.setup.state.status, 'missing');
   assert.equal(f.saves(), 0);
+  assert.equal(f.infos.length, 0);
+  assert.equal(f.notifications.length, 1);
+  assert.match(f.notifications[0], /不是 HPM SDK 工作区/);
+  assert.match(f.notifications[0], /未就绪/);
+});
+
+test('manual edits in a non-SDK workspace are saved and reload without another automatic notice', async () => {
+  const f = fixture({ nonSdk: true });
+  await f.setup.startup();
+  assert.equal(f.infos.length, 1);
+  const saved = await f.setup.saveUser({ ...f.values, NINJA: P('custom/ninja.exe') }, ['NINJA']);
+  assert.equal(saved.valid, true);
+  assert.equal(saved.values.NINJA, P('custom/ninja.exe'));
+  assert.equal(f.saves(), 2);
+  assert.deepEqual(f.setup.preferences().manual, { NINJA: P('custom/ninja.exe') });
+  assert.equal(f.infos.length, 1);
+  const restarted = new EnvironmentSetup(f.explorer, f.context, f.vscode, { discover: f.setup.discover });
+  const result = await restarted.startup();
+  assert.equal(result.values.NINJA, P('custom/ninja.exe'));
+  assert.equal(f.infos.length, 1);
+});
+
+test('SDK workspaces keep automatic detection silent on success', async () => {
+  const f = fixture();
+  const result = await f.setup.startup();
+  assert.equal(result.valid, true);
+  assert.equal(f.infos.length, 0);
   assert.equal(f.notifications.length, 0);
 });
 
